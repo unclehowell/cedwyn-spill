@@ -30,7 +30,7 @@ jobs:
                   raw=response.read().decode("utf-8","replace")
                   try: return json.loads(raw)
                   except Exception: return {"raw":raw[:4000]}
-          q="N610CGV HM Land Registry schedule 30 July 2026 WA240304 Form 1C item 11 register item 10 plans items 1 13"
+          q="N610CGV"
           mark=call("/spill/api/last_spill?"+urllib.parse.urlencode({"agent":agent,"session":session}))
           spillcheck=call("/spill/api/check?"+urllib.parse.urlencode({"q":q}))
           master=call("/api/catalogue?limit=10&"+urllib.parse.urlencode({"q":q}))
