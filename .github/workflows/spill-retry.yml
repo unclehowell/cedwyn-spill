@@ -6,11 +6,11 @@ on:
 permissions:
   contents: read
 jobs:
-  spill-check:
+  spill-submit:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Read watermark, duplicate status and Hive relay
+      - name: Check and submit novel N610CGV schedule fact
         shell: bash
         run: |
           python - <<'PY'
@@ -18,41 +18,63 @@ jobs:
           base = "https://bucklerfamily.estate"
           agent = "ChatGPT (GPT-6)"
           session = "chatgpt-2026-11-29-current"
-          def get(url):
-              try:
-                  req = urllib.request.Request(url, headers={"User-Agent":"Cedwyn-Spill-Retry/1.1","Accept":"application/json"})
-                  with urllib.request.urlopen(req, timeout=25) as response:
-                      raw = response.read().decode("utf-8", "replace")
-                      try: return {"http":response.status,"json":json.loads(raw)}
-                      except Exception: return {"http":response.status,"text":raw[:12000]}
-              except Exception as e:
-                  return {"error":type(e).__name__+": "+str(e)}
-          result = {
-            "agent": agent, "session_id": session,
-            "stats": get(base+"/spill/api/stats"),
-            "last_spill": get(base+"/spill/api/last_spill?"+urllib.parse.urlencode({"agent":agent,"session":session})),
-            "statuses": {x:get(base+"/spill/api/status?id="+x) for x in ["SP-00115","SP-00114","SP-00112"]},
-            "checks": {},
-            "catalogue_api": {},
-            "hive": get(base+"/hive/chat.json")
+          window_to = "2026-11-29T21:17:00Z"
+          def req(url, method="GET", data=None):
+              headers = {"User-Agent":"Cedwyn-Spill-Retry/1.2","Accept":"application/json"}
+              payload = None
+              if data is not None:
+                  headers["Content-Type"] = "application/json"
+                  payload = json.dumps(data).encode()
+              request = urllib.request.Request(url, data=payload, headers=headers, method=method)
+              with urllib.request.urlopen(request, timeout=25) as response:
+                  raw=response.read().decode("utf-8","replace")
+                  try: return json.loads(raw)
+                  except Exception: return {"text":raw[:12000]}
+          result = {"agent":agent,"session_id":session}
+          mark = req(base+"/spill/api/last_spill?"+urllib.parse.urlencode({"agent":agent,"session":session}))
+          result["last_spill_before"] = mark
+          if mark.get("start_from") != "start":
+              raise RuntimeError("Unexpected prior watermark; stop and inspect before submit: "+json.dumps(mark))
+          query = "N610CGV HM Land Registry schedule 30 July 2026 WA240304 Form 1C item 11 register item 10 plans items 1 13"
+          check = req(base+"/spill/api/check?"+urllib.parse.urlencode({"q":query}))
+          catalogue = req(base+"/api/catalogue?limit=10&"+urllib.parse.urlencode({"q":query}))
+          result["duplicate_check"] = check
+          result["master_catalogue_check"] = catalogue
+          if (catalogue.get("total",0) != 0 or catalogue.get("items")):
+              raise RuntimeError("Master catalogue returned a possible match; no submission made.")
+          if check.get("spilled"):
+              raise RuntimeError("Earlier Spill items matched; no submission made.")
+          item = {
+            "title":"HMLR N610CGV schedule for WA240304 (30 July 2026)",
+            "fact":"The owner's 22 September 2026 email transcribes HM Land Registry's 30 July 2026 N610CGV schedule for WA240304 as listing item 10, the register dated 23 February 1983; item 11, the Form 1C first-registration application; item 12, the 23 May 1975 conveyance; and two separately listed plans at items 1 and 13, dated 23 May 1975 and 23 February 1975 respectively.",
+            "date":"2026-09-22",
+            "source":"Owner's outgoing email to HM Land Registry, subject 'N610CGV — request for electronic copies of listed first-registration documents (WA240304 / WA231076)', 22 September 2026; the message transcribes the entries in HMLR's schedule dated 30 July 2026.",
+            "confidence":"high",
+            "target":"catalogue",
+            "target_page":"/docs/",
+            "conversation_at":"2026-11-29T15:54:00Z"
           }
-          queries = [
-            "WA240304 Form 1C first registration 1983",
-            "WA240304 register 23 February 1983 conveyance 23 May 1975 plans",
-            "WA231076 Form 1E first registration 30 November 1982",
-            "N610CGV HMLR schedule 30 July 2026 WA240304"
-          ]
-          for q in queries:
-              enc = urllib.parse.urlencode({"q":q})
-              result["checks"][q] = get(base+"/spill/api/check?"+enc)
-              result["catalogue_api"][q] = get(base+"/api/catalogue?limit=10&"+enc)
-          result["site_llms"] = get(base+"/llms.txt")
-          pathlib.Path("spill-check.json").write_text(json.dumps(result, indent=2))
-          print("SPILL_RETRY_RESULT="+json.dumps(result, separators=(",",":")))
+          batch = {
+            "agent":agent,
+            "session_id":session,
+            "window_from":mark["start_from"],
+            "window_to":window_to,
+            "catalogue_checked":True,
+            "items":[item]
+          }
+          submitted = req(base+"/spill/api/submit",method="POST",data=batch)
+          result["submit"] = submitted
+          ids = [x.get("id") for x in submitted.get("results",[]) if x.get("id")]
+          result["statuses"] = {x:req(base+"/spill/api/status?id="+urllib.parse.quote(x)) for x in ids}
+          result["last_spill_after"] = req(base+"/spill/api/last_spill?"+urllib.parse.urlencode({"agent":agent,"session":session}))
+          pathlib.Path("spill-submit.json").write_text(json.dumps(result,indent=2))
+          print("SPILL_SUBMIT_RESULT="+json.dumps(result,separators=(",",":")))
+          if submitted.get("stored",0) < 1 and not any(x.get("result")=="duplicate" for x in submitted.get("results",[])):
+              raise RuntimeError("No new item stored; inspect response.")
           PY
-      - name: Preserve read-only result
+      - name: Preserve submission receipt
         uses: actions/upload-artifact@v4
         with:
-          name: spill-check-result
-          path: spill-check.json
+          name: spill-submit-receipt
+          path: spill-submit.json
           retention-days: 1
