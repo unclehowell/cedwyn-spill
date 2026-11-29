@@ -1,4 +1,4 @@
-name: one-off-spill-submit
+name: one-off-spill-diagnostic
 on:
   push:
     branches: [spill-retry-20261129]
@@ -6,66 +6,35 @@ on:
 permissions:
   contents: read
 jobs:
-  submit:
+  inspect:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Validate duplicate state and submit
+      - name: Identify N610CGV master match
         shell: bash
         run: |
           python - <<'PY'
-          import json, urllib.request, urllib.parse, pathlib
-          base = "https://bucklerfamily.estate"
-          agent = "ChatGPT (GPT-6)"
-          session = "chatgpt-2026-11-29-current"
-          window_to = "2026-11-29T21:17:00Z"
-          def call(path, method="GET", data=None):
-              headers={"User-Agent":"Cedwyn-Spill-Submit/1.0","Accept":"application/json"}
-              payload=None
-              if data is not None:
-                  headers["Content-Type"]="application/json"
-                  payload=json.dumps(data).encode()
-              request=urllib.request.Request(base+path,data=payload,headers=headers,method=method)
-              with urllib.request.urlopen(request,timeout=25) as response:
-                  raw=response.read().decode("utf-8","replace")
-                  try: return json.loads(raw)
-                  except Exception: return {"raw":raw[:4000]}
-          q="N610CGV"
-          mark=call("/spill/api/last_spill?"+urllib.parse.urlencode({"agent":agent,"session":session}))
-          spillcheck=call("/spill/api/check?"+urllib.parse.urlencode({"q":q}))
-          master=call("/api/catalogue?limit=10&"+urllib.parse.urlencode({"q":q}))
-          if mark.get("start_from")!="start":
-              raise RuntimeError("Watermark changed; stopping: "+json.dumps(mark))
-          if spillcheck.get("spilled"):
-              raise RuntimeError("Spill duplicate-check found a possible duplicate; stopping: "+json.dumps(spillcheck["spilled"]))
-          if master.get("total",0)!=0 or master.get("items"):
-              raise RuntimeError("Master catalogue search found possible matches; stopping.")
-          item={
-            "title":"HMLR N610CGV schedule for WA240304 (30 July 2026)",
-            "fact":"The owner's 22 September 2026 email transcribes HM Land Registry's 30 July 2026 N610CGV schedule for WA240304 as listing item 10, the register dated 23 February 1983; item 11, the Form 1C first-registration application; item 12, the 23 May 1975 conveyance; and two separately listed plans at items 1 and 13, dated 23 May 1975 and 23 February 1975 respectively.",
-            "date":"2026-09-22",
-            "source":"Owner's outgoing email to HM Land Registry, subject 'N610CGV — request for electronic copies of listed first-registration documents (WA240304 / WA231076)', 22 September 2026; it transcribes the entries from HMLR's schedule dated 30 July 2026.",
-            "confidence":"high",
-            "target":"catalogue",
-            "target_page":"/docs/",
-            "conversation_at":"2026-11-29T15:54:00Z"
-          }
-          batch={"agent":agent,"session_id":session,"window_from":"start","window_to":window_to,"catalogue_checked":True,"items":[item]}
-          result={"watermark_before":mark,"spill_duplicate_check":spillcheck,"master_catalogue_check":master}
-          result["submission"]=call("/spill/api/submit","POST",batch)
-          ids=[r.get("id") for r in result["submission"].get("results",[]) if r.get("id")]
-          result["status"]={i:call("/spill/api/status?id="+urllib.parse.quote(i)) for i in ids}
-          result["watermark_after"]=call("/spill/api/last_spill?"+urllib.parse.urlencode({"agent":agent,"session":session}))
-          pathlib.Path("spill-receipt.json").write_text(json.dumps(result,indent=2))
-          print("SPILL_RECEIPT="+json.dumps(result,separators=(",",":")))
-          if result["submission"].get("stored",0)!=1:
-              raise RuntimeError("Submission was not stored as one new item; inspect receipt.")
-          if not ids:
-              raise RuntimeError("No Spill ID returned.")
+          import json,urllib.request,urllib.parse,pathlib
+          base="https://bucklerfamily.estate"
+          def get(path):
+              req=urllib.request.Request(base+path,headers={"User-Agent":"Cedwyn-Spill-Dedupe-Audit/1.0","Accept":"application/json"})
+              with urllib.request.urlopen(req,timeout=25) as r:
+                  raw=r.read().decode("utf-8","replace")
+                  try:return json.loads(raw)
+                  except:return {"text":raw[:10000]}
+          qs=["N610CGV","N610CGV WA240304","N610CGV 30 July 2026","WA240304 Form 1C"]
+          result={"master":{},"spill":{},"agent_search":{}}
+          for q in qs:
+              e=urllib.parse.urlencode({"q":q})
+              result["master"][q]=get("/api/catalogue?limit=20&"+e)
+              result["spill"][q]=get("/spill/api/check?"+e)
+              result["agent_search"][q]=get("/agent/search?"+e)
+          pathlib.Path("dedupe-audit.json").write_text(json.dumps(result,indent=2))
+          print("N610CGV_DEDUPE_AUDIT="+json.dumps(result,separators=(",",":")))
           PY
-      - name: Upload receipt
+      - name: Upload diagnostic
         uses: actions/upload-artifact@v4
         with:
-          name: one-off-spill-receipt
-          path: spill-receipt.json
+          name: n610cgv-dedupe-audit
+          path: dedupe-audit.json
           retention-days: 1
