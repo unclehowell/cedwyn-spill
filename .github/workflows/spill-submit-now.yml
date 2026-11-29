@@ -1,4 +1,4 @@
-name: one-off-spill-diagnostic
+name: one-off-spill-submit
 on:
   push:
     branches: [spill-retry-20261129]
@@ -6,35 +6,67 @@ on:
 permissions:
   contents: read
 jobs:
-  inspect:
+  submit:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Identify N610CGV master match
+      - name: Check for this exact HMLR schedule and submit
         shell: bash
         run: |
           python - <<'PY'
-          import json,urllib.request,urllib.parse,pathlib
+          import json, urllib.request, urllib.parse, pathlib
           base="https://bucklerfamily.estate"
-          def get(path):
-              req=urllib.request.Request(base+path,headers={"User-Agent":"Cedwyn-Spill-Dedupe-Audit/1.0","Accept":"application/json"})
+          agent="ChatGPT (GPT-6)"
+          session="chatgpt-2026-11-29-current"
+          window_to="2026-11-29T21:17:00Z"
+          def call(path,method="GET",data=None):
+              headers={"User-Agent":"Cedwyn-Spill-Submit/1.1","Accept":"application/json"}
+              payload=None
+              if data is not None:
+                  headers["Content-Type"]="application/json"
+                  payload=json.dumps(data).encode()
+              req=urllib.request.Request(base+path,data=payload,headers=headers,method=method)
               with urllib.request.urlopen(req,timeout=25) as r:
                   raw=r.read().decode("utf-8","replace")
                   try:return json.loads(raw)
-                  except:return {"text":raw[:10000]}
-          qs=["N610CGV","N610CGV WA240304","N610CGV 30 July 2026","WA240304 Form 1C"]
-          result={"master":{},"spill":{},"agent_search":{}}
-          for q in qs:
-              e=urllib.parse.urlencode({"q":q})
-              result["master"][q]=get("/api/catalogue?limit=20&"+e)
-              result["spill"][q]=get("/spill/api/check?"+e)
-              result["agent_search"][q]=get("/agent/search?"+e)
-          pathlib.Path("dedupe-audit.json").write_text(json.dumps(result,indent=2))
-          print("N610CGV_DEDUPE_AUDIT="+json.dumps(result,separators=(",",":")))
+                  except:return {"text":raw[:8000]}
+          q="N610CGV 30 July 2026"
+          mark=call("/spill/api/last_spill?"+urllib.parse.urlencode({"agent":agent,"session":session}))
+          spillcheck=call("/spill/api/check?"+urllib.parse.urlencode({"q":q}))
+          exact=call("/api/catalogue?limit=10&"+urllib.parse.urlencode({"q":q}))
+          broad=call("/api/catalogue?limit=20&"+urllib.parse.urlencode({"q":"N610CGV"}))
+          audit={"watermark_before":mark,"exact_duplicate_check":spillcheck,"exact_master_check":exact,"related_master_records":broad}
+          if mark.get("start_from")!="start":
+              raise RuntimeError("Watermark changed; inspect before continuing: "+json.dumps(mark))
+          if spillcheck.get("spilled"):
+              raise RuntimeError("Similar prior spill record found; do not duplicate: "+json.dumps(spillcheck["spilled"]))
+          if exact.get("total",0)!=0 or exact.get("items"):
+              raise RuntimeError("Exact 30 July schedule already appears in master catalogue; inspect result.")
+          item={
+            "title":"HMLR 30 July 2026 N610CGV first-registration schedule (WA231076/WA240304)",
+            "fact":"HM Land Registry's letter of 30 July 2026, reference N610CGV, provided an itemised schedule of surviving first-registration records for titles WA231076 and WA240304. The 22 September 2026 follow-up email transcribes the WA240304 entries as including the register dated 23 February 1983, the Form 1C application, the 23 May 1975 conveyance, and two separately listed plans dated 23 May 1975 and 23 February 1975.",
+            "date":"2026-07-30",
+            "source":"HM Land Registry, letter and schedule ref. N610CGV, 30 July 2026; WA240304 schedule entries transcribed in the owner's outgoing email to HMLR dated 22 September 2026 (catalogue record EV-0365). The schedule PDF itself was not independently re-inspected for this intake.",
+            "confidence":"medium",
+            "target":"catalogue",
+            "target_page":"/docs/",
+            "conversation_at":"2026-11-29T15:54:00Z"
+          }
+          batch={"agent":agent,"session_id":session,"window_from":"start","window_to":window_to,"catalogue_checked":True,"items":[item]}
+          audit["submission"]=call("/spill/api/submit","POST",batch)
+          ids=[x.get("id") for x in audit["submission"].get("results",[]) if x.get("id")]
+          audit["status"]={i:call("/spill/api/status?id="+urllib.parse.quote(i)) for i in ids}
+          audit["watermark_after"]=call("/spill/api/last_spill?"+urllib.parse.urlencode({"agent":agent,"session":session}))
+          pathlib.Path("spill-receipt.json").write_text(json.dumps(audit,indent=2))
+          print("SPILL_RECEIPT="+json.dumps(audit,separators=(",",":")))
+          if audit["submission"].get("stored",0)!=1:
+              raise RuntimeError("The service did not store exactly one new item.")
+          if not ids:
+              raise RuntimeError("No Spill ID returned.")
           PY
-      - name: Upload diagnostic
+      - name: Upload accepted receipt
         uses: actions/upload-artifact@v4
         with:
-          name: n610cgv-dedupe-audit
-          path: dedupe-audit.json
+          name: one-off-spill-receipt
+          path: spill-receipt.json
           retention-days: 1
