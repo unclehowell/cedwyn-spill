@@ -1,0 +1,47 @@
+name: temporary-spill-retry
+on:
+  push:
+    branches: [spill-retry-20261129]
+    paths: ['.github/workflows/spill-retry.yml']
+permissions:
+  contents: read
+jobs:
+  spill-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Read watermark and run duplicate checks
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json, urllib.request, urllib.parse, pathlib
+          base = "https://bucklerfamily.estate/spill/api"
+          agent = "ChatGPT (GPT-6)"
+          session = "chatgpt-2026-11-29-current"
+          def get(path):
+              req = urllib.request.Request(base + path, headers={"User-Agent":"Cedwyn-Spill-Retry/1.0","Accept":"application/json"})
+              with urllib.request.urlopen(req, timeout=25) as response:
+                  return json.loads(response.read().decode("utf-8"))
+          result = {
+            "agent": agent, "session_id": session,
+            "stats": get("/stats"),
+            "last_spill": get("/last_spill?"+urllib.parse.urlencode({"agent":agent,"session":session})),
+            "checks": {}
+          }
+          queries = [
+            "WA240304 Form 1C first registration 1983",
+            "WA240304 register 23 February 1983 conveyance 23 May 1975 plans",
+            "WA231076 Form 1E first registration 30 November 1982",
+            "N610CGV HMLR schedule 30 July 2026 WA240304"
+          ]
+          for q in queries:
+              result["checks"][q] = get("/check?"+urllib.parse.urlencode({"q":q}))
+          pathlib.Path("spill-check.json").write_text(json.dumps(result, indent=2))
+          print("SPILL_CHECK_RESULT="+json.dumps(result, separators=(",",":")))
+          PY
+      - name: Preserve read-only result
+        uses: actions/upload-artifact@v4
+        with:
+          name: spill-check-result
+          path: spill-check.json
+          retention-days: 1
