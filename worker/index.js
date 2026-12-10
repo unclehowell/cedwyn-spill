@@ -38,7 +38,7 @@ export function normalizeSourceAssessment(raw, agent) {
   if (raw == null) return {
     ok: true,
     value: {
-      model: 'cedwyn-source-assessment/1.0.0',
+      model: 'cedwyn-source-assessment/1.1.0',
       assessment_scope: 'record_level_screen',
       source_relationship: 'unknown',
       source_relationship_basis: 'Relationship not provided by this legacy submission; source creator, directness and chain of reporting are unknown pending editor review.',
@@ -96,7 +96,7 @@ export function normalizeSourceAssessment(raw, agent) {
   return {
     ok: true,
     value: {
-      model: 'cedwyn-source-assessment/1.0.0',
+      model: 'cedwyn-source-assessment/1.1.0',
       assessment_scope: scope,
       source_relationship: rel,
       source_relationship_basis: rb,
