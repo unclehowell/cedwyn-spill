@@ -32,6 +32,7 @@ test('legacy submissions without a score are preserved as neutral F6', () => {
 test('second-hand accounts retain their relationship and separate A-F / 1-6 axes', () => {
   const result = normalizeSourceAssessment(base, 'reviewer');
   assert.equal(result.ok, true);
+  assert.equal(result.value.model, 'cedwyn-source-assessment/1.1.0');
   assert.equal(result.value.source_relationship, 'second_hand_account');
   assert.equal(result.value.source_reliability, 'C');
   assert.equal(result.value.information_credibility, 3);
