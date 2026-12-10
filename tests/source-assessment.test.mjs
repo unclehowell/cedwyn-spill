@@ -109,6 +109,6 @@ test('legacy MCP agent submissions can omit the assessment object and receive ne
   const requiredStart = itemSchema.indexOf('required: [');
   const requiredEnd = itemSchema.indexOf(']', requiredStart);
   assert.ok(requiredStart >= 0 && requiredEnd > requiredStart, 'MCP item required list exists');
-  assert.doesNotMatch(itemSchema.slice(requiredStart, requiredEnd), 'source_assessment');
+  assert.equal(itemSchema.slice(requiredStart, requiredEnd).includes('source_assessment'), false);
   assert.ok(workerSource.includes('normalizeSourceAssessment(it.source_assessment, agent)'));
 });
