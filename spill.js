@@ -1,4 +1,4 @@
-/* spill.js · webapp 44 of 59 · v1.1.3 · graphs (inline SVG) + WebMCP tools. - Cedwyn editors */
+/* spill.js · webapp 44 of 59 · v1.2.0 · graphs (inline SVG) + WebMCP tools. - Cedwyn editors */
 /* Header: "44 of 59" in the header's own numbering slot (.ghf-v2-name small) until the area registry gives the slot; the
    header's third row stays hidden except for the shared Garden banner (same rule as Tithe H3 v0.1.1). */
 (function(){
@@ -57,6 +57,49 @@ function get(p){return fetch(BASE+p,{cache:"no-store"}).then(function(r){return 
 function load(){get("/stats").then(draw).catch(function(){$("sp-total").textContent="unavailable";});get("/guestbook").then(gb).catch(function(){});}
 load();setInterval(load,5*60*1000);
 var cp=$("sp-copy");if(cp)cp.addEventListener("click",function(){var t=$("sp-cmd").textContent;try{navigator.clipboard.writeText(t).then(function(){cp.textContent="Copied";setTimeout(function(){cp.textContent="Copy";},1500);});}catch(e){}});
+
+
+/* Human source intake uses the same moderated queue as agent submissions. */
+var sourceForm=$("source-form");
+if(sourceForm){
+ sourceForm.addEventListener("submit",function(ev){
+  ev.preventDefault();
+  var status=$("source-form-status"),button=$("source-submit"),fd=new FormData(sourceForm),now=new Date().toISOString();
+  var val=function(k){return String(fd.get(k)||"").trim();};
+  var ids=function(k){return val(k).split(/[,;\\n]+/).map(function(x){return x.trim();}).filter(Boolean);};
+  var submitter=val("submitter")||"Manual source form";
+  var item={
+   title:val("title"),fact:val("fact"),date:val("date"),source:val("source"),source_url:val("source_url"),
+   confidence:val("confidence"),target:"catalogue",conversation_at:now,
+   source_assessment:{
+    assessment_scope:"statement_level",source_relationship:val("source_relationship"),source_relationship_basis:val("source_relationship_basis"),source_kind:val("source_kind"),
+    source_reliability:val("source_reliability"),information_credibility:Number(val("information_credibility")),
+    source_reliability_basis:val("source_reliability_basis"),information_credibility_basis:val("information_credibility_basis"),
+    access_status:val("access_status"),authenticity_status:val("authenticity_status"),completeness_status:val("completeness_status"),
+    independent_origin_id:val("independent_origin_id"),corroborating_origin_ids:ids("corroborating_origin_ids"),derived_from:ids("derived_from"),
+    assessed_by:submitter,limitations:"Submitter-provided provisional assessment. Editor must verify source provenance, directness, independent origins and contradictions before publication."
+   }
+  };
+  if(button)button.disabled=true;
+  if(status)status.textContent="Submitting to the review queue…";
+  fetch(BASE+"/submit",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({
+   items:[item],sender:"manual-source-form",
+   batch:{agent:submitter,session_id:"manual-source-form",window_from:"start",window_to:now,catalogue_checked:fd.get("catalogue_checked")==="on"}
+  })}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||"HTTP "+r.status);return j;});})
+  .then(function(result){
+   var first=(result.results||[])[0]||{};
+   if(first.result==="stored"){
+    if(status)status.textContent="Received as "+first.id+". It is awaiting source verification and editorial review; it is not yet published.";
+    sourceForm.reset();
+   }else if(first.result==="duplicate"){
+    if(status)status.textContent="Possible duplicate: "+first.id+" ("+first.status+"). No new item was stored.";
+   }else if(first.result==="rejected"){
+    if(status)status.textContent="Not submitted: "+first.error;
+   }else if(status)status.textContent="No item stored. "+JSON.stringify(first);
+  }).catch(function(error){if(status)status.textContent="Submission failed: "+String(error.message||error);})
+  .finally(function(){if(button)button.disabled=false;});
+ });
+}
 
 /* WebMCP: the same tools as POST /spill/api/mcp, registered on document.modelContext (current) or navigator.modelContext (legacy) */
 var TOOLS=null;

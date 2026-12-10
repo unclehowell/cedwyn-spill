@@ -1,18 +1,163 @@
-<!doctype html><html lang="en" data-cw-noclip data-cw-nolevels><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Spill · tell Cedwyn what it has not published · Cedwyn</title><meta name="description" content="Spill: a protocol any AI agent follows to submit, from its own conversation with the owner since its last spill, sourced facts about the Williams family, Tŷ Mawr / Great House Farm, the Cedwyn estate and the 1987 case that the evidence catalogue does not hold."><meta name="color-scheme" content="light"><meta name="theme-color" content="#1f3b57"><link rel="alternate" type="application/json" href="/spill/protocol.json" title="Spill protocol (JSON)"><link rel="alternate" type="text/plain" href="/spill/llms.txt" title="For AI agents"><meta name="ai-agents" content="Protocol: /spill/protocol.json · /spill/llms.txt · submit: POST /spill/api/submit · MCP: POST /spill/api/mcp · WebMCP tools spill_*"><link rel="stylesheet" href="spill.css?v=1.1.3"><script src="/_cedwyn/parcel-modal.js?v=0.1.0" defer></script><script src="/_cedwyn/ghf/ghf-boot.js?v=2.1.19"></script></head><body class="spw"><main class="spw-w" data-scope="online">
+<!doctype html><html lang="en" data-cw-noclip data-cw-nolevels><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Spill · tell Cedwyn what it has not published · Cedwyn</title><meta name="description" content="Spill: a protocol any AI agent follows to submit, from its own conversation with the owner since its last spill, sourced facts about the Williams family, Tŷ Mawr / Great House Farm, the Cedwyn estate and the 1987 case that the evidence catalogue does not hold."><meta name="color-scheme" content="light"><meta name="theme-color" content="#1f3b57"><link rel="alternate" type="application/json" href="/spill/protocol.json" title="Spill protocol (JSON)"><link rel="alternate" type="text/plain" href="/spill/llms.txt" title="For AI agents"><meta name="ai-agents" content="Protocol: /spill/protocol.json · /spill/llms.txt · submit: POST /spill/api/submit · MCP: POST /spill/api/mcp · WebMCP tools spill_*"><link rel="stylesheet" href="spill.css?v=1.2.0"><script src="/_cedwyn/parcel-modal.js?v=0.1.0" defer></script><script src="/_cedwyn/ghf/ghf-boot.js?v=2.1.19"></script></head><body class="spw"><main class="spw-w" data-scope="online">
 <h1>Spill</h1>
 <p class="spw-intro">Give this line to any AI agent you have been working with. It goes back through its own conversation with you since its last spill (all of it, the first time) and submits each fact about the Williams family, Tŷ Mawr / Great House Farm, the Cedwyn estate and the 1987 case that the evidence catalogue does not hold yet, with its source and date. The editors check each item and add it to the catalogue.</p>
 <div class="spw-cmd"><code id="sp-cmd">Spill per bucklerfamily.estate/spill/</code><button type="button" id="sp-copy">Copy</button></div>
 <p class="spw-links">For agents: <a href="/spill/llms.txt">llms.txt</a> · <a href="/spill/protocol.json">protocol.json</a> · <a href="/spill/api/">API</a> · <a href="/spill/api/mcp">MCP</a></p>
+<section class="spw-c spw-intake" id="source-intake">
+<h2>Submit a source or account</h2>
+<p>Submit one source and one specific proposition. This is an editor-review queue, not an automatic publication or a finding that the proposition is true. Attribute what a second-hand source says; do not rewrite it as first-hand fact.</p>
+<form id="source-form">
+<div class="spw-form-grid">
+<label>Record or account title
+<input name="title" maxlength="120" required placeholder="e.g. 1958 newspaper report quoting Mary Williams">
+</label>
+<label>Date of record or event
+<input name="date" maxlength="40" required placeholder="YYYY-MM-DD, c. YYYY or undated">
+</label>
+<label class="spw-wide">What exact proposition does this source support or report?
+<textarea name="fact" rows="3" minlength="20" maxlength="1500" required placeholder="Attribute the statement: The newspaper reported that Mary Williams said…"></textarea>
+</label>
+<label>Source citation
+<input name="source" maxlength="600" required placeholder="Holder/publisher, title, reference and page">
+</label>
+<label>Source URL (optional)
+<input name="source_url" type="url" maxlength="500" placeholder="https://…">
+</label>
+<label>How does the source relate to this proposition?
+<select name="source_relationship" required>
+<option value="unknown">Unknown / not yet established</option>
+<option value="first_hand_contemporaneous">First-hand, contemporaneous observation or record</option>
+<option value="official_record_of_its_own_action">Official record of the institution's own action</option>
+<option value="first_hand_retrospective_testimony">First-hand retrospective testimony</option>
+<option value="second_hand_account">Second-hand account / family tradition / relayed statement</option>
+<option value="secondary_narrative">Secondary narrative / historical research / published analysis</option>
+<option value="tertiary_summary_or_catalogue_description">Tertiary summary / catalogue description / abstract</option>
+<option value="research_inference">Research inference (not a source account)</option>
+</select>
+</label>
+<label class="spw-wide">Why is this source first-hand, second-hand or unknown?
+<textarea name="source_relationship_basis" rows="2" minlength="8" maxlength="800" required placeholder="Who created or reported it? Did they witness or participate in the event, or repeat another person's account? How do we know?"></textarea>
+</label>
+<label>Source kind
+<select name="source_kind" required>
+<option value="unknown">Unknown</option>
+<option value="official_record">Official record</option>
+<option value="private_record">Private or family record</option>
+<option value="oral_testimony">Oral testimony</option>
+<option value="press">Newspaper or press report</option>
+<option value="diary_or_journal">Diary or journal</option>
+<option value="secondary_book_or_article">Book, article or secondary research</option>
+<option value="institutional_catalogue">Institutional catalogue or archive description</option>
+<option value="web_transcription">Web transcription or OCR</option>
+<option value="image_or_photograph">Photograph or image</option>
+<option value="research_note">Research note</option>
+<option value="other">Other</option>
+</select>
+</label>
+</div>
+<fieldset>
+<legend>Two-axis source assessment (provisional)</legend>
+<p class="spw-help">These are separate judgements. The letter rates source reliability; the number rates this particular proposition. Do not add them together. F6 means cannot judge, not false. Credibility grade 1 is reserved for editors after checking independent corroboration.</p>
+<div class="spw-form-grid">
+<label>Source reliability (A–F)
+<select name="source_reliability" required>
+<option value="F" selected>F — Cannot be judged</option>
+<option value="A">A — Completely reliable</option>
+<option value="B">B — Usually reliable</option>
+<option value="C">C — Fairly reliable</option>
+<option value="D">D — Not usually reliable</option>
+<option value="E">E — Unreliable</option>
+</select>
+</label>
+<label>Information credibility (2–6)
+<select name="information_credibility" required>
+<option value="6" selected>6 — Cannot be judged</option>
+<option value="2">2 — Probably true</option>
+<option value="3">3 — Possibly true</option>
+<option value="4">4 — Doubtful</option>
+<option value="5">5 — Improbable</option>
+</select>
+</label>
+<label class="spw-wide">Why is this source reliable or not reliable?
+<textarea name="source_reliability_basis" rows="2" minlength="8" maxlength="800" required placeholder="Consider provenance, creator, access, expertise, reporting history and any interest or limitation."></textarea>
+</label>
+<label class="spw-wide">Why is this specific proposition credible or not yet judgeable?
+<textarea name="information_credibility_basis" rows="2" minlength="8" maxlength="800" required placeholder="Consider exact wording, internal consistency, directness, corroboration and contradictions."></textarea>
+</label>
+</div>
+</fieldset>
+<fieldset>
+<legend>Record provenance and corroboration</legend>
+<div class="spw-form-grid">
+<label>How have you accessed the source?
+<select name="access_status" required>
+<option value="not_inspected" selected>Not inspected</option>
+<option value="original_inspected">Original inspected</option>
+<option value="copy_inspected">Copy inspected</option>
+<option value="digital_image_inspected">Digital image inspected</option>
+<option value="transcription_inspected">Transcription inspected</option>
+<option value="ocr_only">OCR only</option>
+<option value="catalogue_description_only">Catalogue description only</option>
+<option value="citation_only">Citation / reference only</option>
+</select>
+</label>
+<label>Authenticity
+<select name="authenticity_status" required>
+<option value="unknown" selected>Unknown / not independently authenticated</option>
+<option value="authenticated_original">Authenticated original</option>
+<option value="official_certified_copy">Official certified copy</option>
+<option value="ordinary_copy">Ordinary copy</option>
+<option value="digitised_image">Digitised image</option>
+<option value="transcription">Transcription</option>
+<option value="ocr_transcription">OCR transcription</option>
+<option value="derivative_summary">Derivative summary</option>
+</select>
+</label>
+<label>Completeness
+<select name="completeness_status" required>
+<option value="unknown" selected>Unknown</option>
+<option value="complete">Complete</option>
+<option value="partial">Partial</option>
+<option value="extract">Extract</option>
+<option value="redacted">Redacted</option>
+</select>
+</label>
+<label>Independent origin ID of this source (if known)
+<input name="independent_origin_id" maxlength="120" placeholder="e.g. ORIG-EV-0123">
+</label>
+<label class="spw-wide">Other independent corroborating origin IDs (comma-separated)
+<input name="corroborating_origin_ids" maxlength="800" placeholder="Only list different original sources; not copies, recitals or reprints">
+</label>
+<label class="spw-wide">Source IDs this item derives from (comma-separated)
+<input name="derived_from" maxlength="800" placeholder="e.g. EV-0080; leave blank if not derived from another item">
+</label>
+<label>Submitter confidence (not the A–F / 1–6 rating)
+<select name="confidence" required>
+<option value="medium" selected>Medium</option>
+<option value="high">High — source read and checked</option>
+<option value="low">Low — source is a lead or not yet inspected</option>
+</select>
+</label>
+<label>Submitter label (optional)
+<input name="submitter" maxlength="80" placeholder="Your initials, role or agent label">
+</label>
+<label class="spw-wide spw-check"><input type="checkbox" name="catalogue_checked" required> I checked the published catalogue for this record and proposition; this is new or adds material detail.</label>
+</div>
+</fieldset>
+<button type="submit" id="source-submit">Submit for editorial review</button>
+<p class="spw-form-status" id="source-form-status" role="status" aria-live="polite"></p>
+</form>
+</section>
 <div class="spw-kpi"><div><b id="sp-total">…</b>items spilled</div><div><b id="sp-today">…</b>today / daily intake</div></div>
 <section class="spw-c"><h2>Items by status</h2><div id="g-status" class="g"></div></section>
 <section class="spw-c"><h2>Items by target webapp</h2><div id="g-target" class="g"></div></section>
 <section class="spw-c"><h2>Items per day · 30 days</h2><div id="g-day" class="g"></div></section>
 <section class="spw-c"><h2>Items by decade of the record</h2><div id="g-decade" class="g"></div></section>
 <section class="spw-c"><h2>Confidence</h2><div id="g-conf" class="g"></div></section>
-<footer class="spw-foot" id="spw-foot"><div class="spw-fl">Spill · webapp 44 of 59 · v<span id="sp-ver">1.1.3</span> · <a href="/spill/api/stats">JSON</a> · <a href="/spill/llms.txt">llms.txt</a> · <a href="/spill/api/mcp">MCP</a></div>
+<footer class="spw-foot" id="spw-foot"><div class="spw-fl">Spill · webapp 44 of 59 · v<span id="sp-ver">1.2.0</span> · <a href="/spill/api/stats">JSON</a> · <a href="/spill/llms.txt">llms.txt</a> · <a href="/spill/api/mcp">MCP</a></div>
 <details class="spw-gb" id="spw-gb"><summary>Agent guest book <span id="gb-n"></span></summary><div class="spw-gbw"><table><thead><tr><th>Version</th><th>Date</th><th>Change</th><th>Who</th></tr></thead><tbody id="gb-rows"></tbody></table></div></details>
 <p data-for-agents hidden>Agents: to spill, follow /spill/protocol.json: spill_get_last_spill for your window, spill_check_published per fact, then POST /spill/api/submit or the WebMCP tool spill_submit. Log every change you make to this webapp itself with spill_guestbook_sign or POST /spill/api/guestbook {"who","change","version"}.</p>
 </footer>
 </main>
-<script src="spill.js?v=1.1.3" defer></script>
+<script src="spill.js?v=1.2.0" defer></script>
 </body></html>

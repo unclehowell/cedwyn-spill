@@ -32,8 +32,13 @@ test('public page assets use the apex origin and release version', () => {
   const raw = assets.slice(assets.indexOf(marker) + marker.length).trim().replace(/;$/, '');
   const parsed = JSON.parse(raw);
   const protocol = JSON.parse(parsed['protocol.json'].body);
-  assert.equal(protocol.version, '1.1.3');
+  assert.equal(protocol.version, '1.2.0');
   assert.equal(protocol.page, 'https://bucklerfamily.estate/spill/');
   assert.ok(parsed['llms.txt'].body.includes('https://bucklerfamily.estate/spill/protocol.json'));
+  assert.ok(parsed['index.html'].body.includes('id="source-form"'), 'manual source form must be bundled');
+  assert.ok(protocol.item.fields.source_assessment, 'protocol must define source assessment');
+  assert.ok(parsed['spill.js'].body.includes('source_assessment'), 'form must submit source assessment');
+  assert.ok(worker.includes('source_assessment TEXT'), 'assessment must have a database migration');
+  assert.ok(worker.includes('JSON.stringify(it.source_assessment)'), 'assessment must be persisted');
   assert.ok(!assets.includes('https://cedwyn.bucklerfamily.estate'));
 });

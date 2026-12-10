@@ -7,7 +7,7 @@ import ASSETS from './assets.js';
 // side turns new items into HubSpot tasks "[SPILL] <short title> -> <target webapp>", and the spill processor adds checked items
 // to the target webapp's database and re-releases that webapp's branch. Free plan only. - Cedwyn editors
 
-const VERSION = '1.1.3';
+const VERSION = '1.2.0';
 const SITE = 'https://bucklerfamily.estate';
 const WORKER_HOST = 'cedwyn-datro.bucklerfamily.estate';
 const DAY_CAP = 150;            // new items stored per UTC day (keeps writes under ~200/day)
@@ -26,6 +26,101 @@ const norm = s => String(s || '').toLowerCase().normalize('NFKD').replace(/[\u03
 async function sha(s) { const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)); return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, '0')).join(''); }
 const clip = (s, n) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim().slice(0, n);
 const today = () => new Date().toISOString().slice(0, 10);
+
+const ASSESSMENT_RELATIONSHIPS = ['first_hand_contemporaneous','official_record_of_its_own_action','first_hand_retrospective_testimony','second_hand_account','secondary_narrative','tertiary_summary_or_catalogue_description','research_inference','unknown'];
+const ASSESSMENT_KINDS = ['official_record','private_record','oral_testimony','press','diary_or_journal','secondary_book_or_article','institutional_catalogue','web_transcription','image_or_photograph','research_note','other','unknown'];
+const ASSESSMENT_ACCESS = ['original_inspected','copy_inspected','digital_image_inspected','transcription_inspected','ocr_only','catalogue_description_only','citation_only','not_inspected'];
+const ASSESSMENT_AUTHENTICITY = ['authenticated_original','official_certified_copy','ordinary_copy','digitised_image','transcription','ocr_transcription','derivative_summary','unknown'];
+const ASSESSMENT_COMPLETENESS = ['complete','partial','extract','redacted','unknown'];
+
+/* The letter grades the source; the number grades one proposition. No composite score is calculated. */
+export function normalizeSourceAssessment(raw, agent) {
+  if (raw == null) return {
+    ok: true,
+    value: {
+      model: 'cedwyn-source-assessment/1.1.0',
+      assessment_scope: 'record_level_screen',
+      source_relationship: 'unknown',
+      source_relationship_basis: 'Relationship not provided by this legacy submission; source creator, directness and chain of reporting are unknown pending editor review.',
+      source_kind: 'unknown',
+      source_reliability: 'F',
+      information_credibility: 6,
+      source_reliability_basis: 'Not assessed at intake; editor review required.',
+      information_credibility_basis: 'Not assessed at intake; editor review required.',
+      access_status: 'not_inspected',
+      authenticity_status: 'unknown',
+      completeness_status: 'unknown',
+      independent_origin_id: null,
+      corroborating_origin_ids: [],
+      derived_from: [],
+      corroboration_status: 'unverified',
+      circular_reporting_status: 'not_assessed',
+      assessment_status: 'unscored',
+      review_status: 'pending_editor_review',
+      assessed_by: clip(agent || 'unknown', 80),
+      assessed_at: today(),
+      limitations: 'No source assessment was submitted. F6 is a neutral cannot-judge state, not a negative credibility finding.'
+    }
+  };
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { ok: false, error: 'source_assessment must be an object' };
+  const rel = clip(raw.source_relationship, 80).toLowerCase();
+  const kind = clip(raw.source_kind || 'unknown', 60).toLowerCase();
+  const sr = clip(raw.source_reliability, 1).toUpperCase();
+  const ic = Number(raw.information_credibility);
+  const scope = clip(raw.assessment_scope || 'statement_level', 40).toLowerCase();
+  const rb = clip(raw.source_relationship_basis, 800);
+  const sb = clip(raw.source_reliability_basis, 800);
+  const ib = clip(raw.information_credibility_basis, 800);
+  const access = clip(raw.access_status || 'not_inspected', 40).toLowerCase();
+  const auth = clip(raw.authenticity_status || 'unknown', 40).toLowerCase();
+  const complete = clip(raw.completeness_status || 'unknown', 40).toLowerCase();
+  const origin = clip(raw.independent_origin_id, 120);
+  const list = (v, max) => (Array.isArray(v) ? v : []).map(x => clip(x, 120)).filter(Boolean).slice(0, max);
+  const corroborating = [...new Set(list(raw.corroborating_origin_ids, 12))];
+  const derived = [...new Set(list(raw.derived_from, 20))];
+  const miss = [];
+  if (!ASSESSMENT_RELATIONSHIPS.includes(rel)) miss.push('source_relationship must identify first-hand, second-hand, secondary narrative, tertiary summary, inference or unknown');
+  if (!ASSESSMENT_KINDS.includes(kind)) miss.push('source_kind is invalid');
+  if (!['A','B','C','D','E','F'].includes(sr)) miss.push('source_reliability must be A-F');
+  if (!Number.isInteger(ic) || ic < 1 || ic > 6) miss.push('information_credibility must be 1-6');
+  if (!['statement_level','record_level_screen'].includes(scope)) miss.push('assessment_scope must be statement_level or record_level_screen');
+  if (!ASSESSMENT_ACCESS.includes(access)) miss.push('access_status is invalid');
+  if (!ASSESSMENT_AUTHENTICITY.includes(auth)) miss.push('authenticity_status is invalid');
+  if (!ASSESSMENT_COMPLETENESS.includes(complete)) miss.push('completeness_status is invalid');
+  if (rb.length < 8) miss.push('source_relationship_basis must explain who created or reported the source and whether they directly observed the event');
+  if (sb.length < 8) miss.push('source_reliability_basis must explain the selected source grade or why it cannot be judged');
+  if (ib.length < 8) miss.push('information_credibility_basis must explain the selected information grade or why it cannot be judged');
+  if (ic === 1) miss.push('information_credibility 1 is editor-only: submit independent origin IDs and let an editor verify them before assigning 1');
+  if (origin && corroborating.includes(origin)) miss.push('the source origin cannot corroborate itself');
+  if (miss.length) return { ok: false, error: miss.join('; ') };
+  return {
+    ok: true,
+    value: {
+      model: 'cedwyn-source-assessment/1.1.0',
+      assessment_scope: scope,
+      source_relationship: rel,
+      source_relationship_basis: rb,
+      source_kind: kind,
+      source_reliability: sr,
+      information_credibility: ic,
+      source_reliability_basis: sb,
+      information_credibility_basis: ib,
+      access_status: access,
+      authenticity_status: auth,
+      completeness_status: complete,
+      independent_origin_id: origin || null,
+      corroborating_origin_ids: corroborating,
+      derived_from: derived,
+      corroboration_status: corroborating.length ? 'submitter_asserted_pending_verification' : 'unverified',
+      circular_reporting_status: 'not_assessed',
+      assessment_status: 'submitter_provisional',
+      review_status: 'pending_editor_review',
+      assessed_by: clip(raw.assessed_by || agent || 'unknown', 80),
+      assessed_at: today(),
+      limitations: clip(raw.limitations || 'Submitter-provided provisional rating; independent origins and source access require editorial verification.', 1000)
+    }
+  };
+}
 
 function check(it) {
   // returns {ok, item} or {ok:false, error}
@@ -53,14 +148,16 @@ function check(it) {
   if (SECRET.test(all) || LONGTOKEN.test(all.replace(/https?:\/\/\S+/g, ''))) return { ok: false, error: 'the item looks like it carries a key, token or password; never send secrets' };
   if (NOT_CHECKED_LINES.some(r => r.test(all.replace(/https?:\/\/\S+/g, '')))) return { ok: false, error: 'the item carries personal contact details (an email address, phone number, national insurance number or full postcode); remove them' };
   if (PRODUCER.test(all)) return { ok: false, error: 'do not name the project\'s producer; describe the record itself' };
-  return { ok: true, item: { title, fact, date, source, url, agent, conf, target: target || 'catalogue', page, conv_at } };
+  const assessment = normalizeSourceAssessment(it.source_assessment, agent);
+  if (!assessment.ok) return { ok: false, error: assessment.error };
+  return { ok: true, item: { title, fact, date, source, url, agent, conf, target: target || 'catalogue', page, conv_at, source_assessment: assessment.value } };
 }
 
 export class SpillDB {
   constructor(state, env) {
     this.state = state; this.env = env; this.sql = state.storage.sql; this.rate = new Map();
     this.sql.exec(`CREATE TABLE IF NOT EXISTS items(id INTEGER PRIMARY KEY AUTOINCREMENT, h TEXT UNIQUE, hf TEXT, at TEXT, day TEXT, title TEXT, fact TEXT, date TEXT, source TEXT, url TEXT, agent TEXT, conf TEXT, target TEXT, page TEXT, status TEXT DEFAULT 'new', hubspot_id TEXT, note TEXT, release TEXT, updated TEXT)`);
-    for (const c of ['session TEXT', 'conv_at TEXT']) { try { this.sql.exec('ALTER TABLE items ADD COLUMN ' + c); } catch (_) {} }
+    for (const c of ['session TEXT', 'conv_at TEXT', 'source_assessment TEXT']) { try { this.sql.exec('ALTER TABLE items ADD COLUMN ' + c); } catch (_) {} }
     this.sql.exec(`CREATE TABLE IF NOT EXISTS marks(agent TEXT, session TEXT, last_spill_at TEXT, last_window_to TEXT, batches INTEGER, PRIMARY KEY(agent, session))`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS guestbook(id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT, version TEXT, who TEXT, change TEXT, kind TEXT)`);
     const n = this.sql.exec(`SELECT COUNT(*) AS n FROM guestbook`).one().n;
@@ -110,7 +207,7 @@ export class SpillDB {
       if (!this.env.SPILL_ADMIN_KEY || req.headers.get('x-spill-key') !== this.env.SPILL_ADMIN_KEY) return json({ error: 'forbidden' }, 403);
       if (p === '/admin/list') {
         const st = u.searchParams.get('status') || 'new', lim = Math.min(200, parseInt(u.searchParams.get('limit') || '50', 10) || 50);
-        const rows = this.sql.exec(`SELECT * FROM items WHERE status = ? ORDER BY id LIMIT ?`, st, lim).toArray().map(r => ({ ...r, sid: this.sid(r.id), h: undefined, hf: undefined }));
+        const rows = this.sql.exec(`SELECT * FROM items WHERE status = ? ORDER BY id LIMIT ?`, st, lim).toArray().map(r => ({ ...r, source_assessment: r.source_assessment ? JSON.parse(r.source_assessment) : null, sid: this.sid(r.id), h: undefined, hf: undefined }));
         return json({ status: st, items: rows });
       }
       if (p === '/admin/mark') {
@@ -171,8 +268,8 @@ export class SpillDB {
       const used = this.rate.get(key) || 0;
       if (used >= HOUR_CAP_SENDER) { out.push({ result: 'rate_limited', error: 'max ' + HOUR_CAP_SENDER + ' items per hour per sender; try next hour', title: it.title }); continue; }
       if (this.todayCount() >= DAY_CAP) { out.push({ result: 'day_full', error: 'today\'s intake is full (' + DAY_CAP + ' items); submit tomorrow (UTC)', title: it.title }); continue; }
-      this.sql.exec(`INSERT INTO items(h,hf,at,day,title,fact,date,source,url,agent,conf,target,page,status,session,conv_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?, 'new',?,?)`,
-        h, hf, new Date(now).toISOString(), today(), it.title, it.fact, it.date, it.source, it.url, it.agent, it.conf, it.target, it.page, bc.session, it.conv_at);
+      this.sql.exec(`INSERT INTO items(h,hf,at,day,title,fact,date,source,url,agent,conf,target,page,status,session,conv_at,source_assessment) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?, 'new',?,?,?)`,
+        h, hf, new Date(now).toISOString(), today(), it.title, it.fact, it.date, it.source, it.url, it.agent, it.conf, it.target, it.page, bc.session, it.conv_at, JSON.stringify(it.source_assessment));
       const id = this.sql.exec(`SELECT last_insert_rowid() AS id`).one().id;
       this.rate.set(key, used + 1); stored++;
       out.push({ result: 'stored', id: this.sid(id), title: it.title, target: it.target, next: 'stored; becomes the HubSpot task "[SPILL] ' + it.title.slice(0, 90) + ' -> ' + it.target + '"; status: /spill/api/status?id=' + this.sid(id) });
@@ -202,7 +299,35 @@ async function checkPublished(q) {
   return out;
 }
 
-const ITEM = { type: 'object', properties: { title: { type: 'string' }, fact: { type: 'string', description: 'one fact on the subject matter or the case, as said in your conversation with the owner or as the record shows; no opinion' }, date: { type: 'string', description: 'date of the record or event (YYYY, YYYY-MM, YYYY-MM-DD, c. YYYY, YYYYs, YYYY-YYYY, undated)' }, conversation_at: { type: 'string', description: 'ISO timestamp of the message in your conversation with the owner where this came up' }, source: { type: 'string', description: 'citation: holder, title, reference, page; or the owner\'s statement in your session' }, source_url: { type: 'string' }, confidence: { type: 'string', enum: ['high', 'medium', 'low'] }, target: { type: 'string', enum: TARGETS, description: 'default catalogue (the master artifact/evidence catalogue)' }, target_page: { type: 'string' } }, required: ['fact', 'date', 'conversation_at', 'confidence'] };
+const ASSESSMENT_ITEM = { type: 'object', properties: {
+  assessment_scope: { type: 'string', enum: ['statement_level','record_level_screen'] },
+  source_relationship: { type: 'string', enum: ASSESSMENT_RELATIONSHIPS, description: 'How the source relates to this exact proposition; distinguish direct first-hand, retrospective, second-hand or narrative.' },
+  source_relationship_basis: { type: 'string', description: 'Who created or reported the source; whether they directly witnessed/participated or repeated another account; the basis for classifying directness.' },
+  source_kind: { type: 'string', enum: ASSESSMENT_KINDS },
+  source_reliability: { type: 'string', enum: ['A','B','C','D','E','F'], description: 'A-F: reliability of the source, separate from the proposition.' },
+  information_credibility: { type: 'integer', minimum: 1, maximum: 6, description: '1-6: credibility of this precise proposition. Intake accepts 2-6; 1 is reserved for editor verification.' },
+  source_reliability_basis: { type: 'string' },
+  information_credibility_basis: { type: 'string' },
+  access_status: { type: 'string', enum: ASSESSMENT_ACCESS },
+  authenticity_status: { type: 'string', enum: ASSESSMENT_AUTHENTICITY },
+  completeness_status: { type: 'string', enum: ASSESSMENT_COMPLETENESS },
+  independent_origin_id: { type: 'string' },
+  corroborating_origin_ids: { type: 'array', items: { type: 'string' }, maxItems: 12 },
+  derived_from: { type: 'array', items: { type: 'string' }, maxItems: 20 },
+  limitations: { type: 'string' }
+}, required: ['assessment_scope','source_relationship','source_relationship_basis','source_reliability','information_credibility','source_reliability_basis','information_credibility_basis'] };
+const ITEM = { type: 'object', properties: {
+  title: { type: 'string' },
+  fact: { type: 'string', description: 'one fact or exact proposition on the subject; state who says it and quote where possible' },
+  date: { type: 'string', description: 'date of record or event (YYYY, YYYY-MM, YYYY-MM-DD, c. YYYY, YYYYs, YYYY-YYYY, undated)' },
+  conversation_at: { type: 'string', description: 'ISO timestamp of submission conversation; manual form uses submission time' },
+  source: { type: 'string', description: 'citation: holder, title, reference, page' },
+  source_url: { type: 'string' },
+  confidence: { type: 'string', enum: ['high', 'medium', 'low'], description: 'submitter confidence; distinct from A-F / 1-6 grading' },
+  source_assessment: ASSESSMENT_ITEM,
+  target: { type: 'string', enum: TARGETS, description: 'default catalogue (the master artifact/evidence catalogue)' },
+  target_page: { type: 'string' }
+}, required: ['fact', 'date', 'conversation_at', 'confidence'] };
 const TOOLS = [
   { name: 'spill_protocol', description: 'The spill protocol: source window (your own conversation with the owner since your last spill), scope, item format, rules.', inputSchema: { type: 'object', properties: {} } },
   { name: 'spill_get_last_spill', description: 'Where to start: your previous spill time and window end for this agent and session (first spill: go through all history). Call this first.', inputSchema: { type: 'object', properties: { agent: { type: 'string' }, session_id: { type: 'string' } }, required: ['agent'] } },
