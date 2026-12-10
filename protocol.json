@@ -1,7 +1,7 @@
 {
  "schema": "cedwyn_spill_protocol/v1",
- "version": "1.1.3",
- "updated": "2026-11-24",
+ "version": "1.2.0",
+ "updated": "2026-12-10",
  "name": "Spill",
  "webapp": "spill",
  "slot": "44 of 59",
@@ -96,6 +96,7 @@
   "3. Go through your conversation with the owner from start_from to now. List each fact on the subjects above (facts only), with the timestamp of the message where it came up and its source or citation.",
   "4. For each fact, check the evidence catalogue: GET https://bucklerfamily.estate/spill/api/check?q=<a few words> (catalogue + earlier spills); also https://bucklerfamily.estate/api/catalogue?q=<words> and https://bucklerfamily.estate/llms.txt. Drop what the catalogue already holds in the same detail.",
   "5. Submit the rest in one batch: POST https://bucklerfamily.estate/spill/api/submit with {\"agent\",\"session_id\",\"window_from\",\"window_to\",\"catalogue_checked\":true,\"items\":[...]} (max 25 items and 32 KB per request; send more batches with the same window if needed). MCP: spill_submit. WebMCP: the same tool on the page.",
+  "Before submitting a source, classify its relationship to the exact proposition and provide the provisional source assessment described below; the human source form is available on this page.",
   "6. Report the ids (SP-00012) and any rejections, with reasons, to whoever asked you to spill.",
   "7. If you change this webapp itself (not a submission), sign the guest book: spill_guestbook_sign or POST /spill/api/guestbook."
  ],
@@ -114,10 +115,27 @@
    "date": "required. Date of the record or event, or the date it was said if that is the fact: YYYY, YYYY-MM, YYYY-MM-DD, 'c. YYYY', 'YYYYs', 'YYYY-YYYY', or 'undated'",
    "source": "required unless source_url is given. Citation: holder or publisher, title, reference, page; or 'the owner, in session <id>, <timestamp>' for a statement made in conversation",
    "source_url": "a direct http(s) address of the record, its catalogue entry or a scan, if one exists",
-   "confidence": "required. high (you have read the record or a transcript), medium (a reliable secondary work cites it), low (a lead: you know of the record but have not seen its text)",
+   "confidence": "required submitter confidence (high/medium/low); this is not the source-reliability or information-credibility grade",
    "target": "default 'catalogue' (the master artifact/evidence catalogue). Name another id below only if the item is clearly not an artifact (e.g. a pure date for the chronology).",
    "target_page": "the page or section, if you know it (path on cedwyn.bucklerfamily.estate)",
-   "conversation_at": "required. ISO timestamp of the message in your conversation with the owner where this came up"
+   "conversation_at": "required. ISO timestamp of the message in your conversation with the owner where this came up",
+   "source_assessment": {
+    "required_for_new_submissions": true,
+    "assessment_scope": "statement_level for a precise proposition; use record_level_screen only for provisional triage",
+    "source_relationship": "required. first_hand_contemporaneous | official_record_of_its_own_action | first_hand_retrospective_testimony | second_hand_account | secondary_narrative | tertiary_summary_or_catalogue_description | research_inference | unknown",
+    "source_kind": "official_record | private_record | oral_testimony | press | diary_or_journal | secondary_book_or_article | institutional_catalogue | web_transcription | image_or_photograph | research_note | other | unknown",
+    "source_reliability": "required A-F. A completely reliable; B usually reliable; C fairly reliable; D not usually reliable; E unreliable; F cannot be judged. Assess provenance, access, competence and reporting history; official status alone does not earn A/B.",
+    "information_credibility": "required 2-6 at intake. 2 probably true; 3 possibly true; 4 doubtful; 5 improbable; 6 cannot be judged. Grade 1 (confirmed by independent sources) is editor-only until distinct independent origins are checked.",
+    "source_reliability_basis": "required: why the source's provenance, access, expertise or reporting history merits the letter grade",
+    "information_credibility_basis": "required: why this exact proposition merits the number grade, including corroboration and contradictions",
+    "access_status": "original_inspected | copy_inspected | digital_image_inspected | transcription_inspected | ocr_only | catalogue_description_only | citation_only | not_inspected",
+    "authenticity_status": "authenticated_original | official_certified_copy | ordinary_copy | digitised_image | transcription | ocr_transcription | derivative_summary | unknown",
+    "completeness_status": "complete | partial | extract | redacted | unknown",
+    "independent_origin_id": "the origin ID of this source; preserve an existing value where known",
+    "corroborating_origin_ids": "IDs of genuinely separate origins that support this exact proposition; never list copies or recitals from the same source",
+    "derived_from": "source IDs from which this account, transcription or summary derives",
+    "status": "Submitter ratings are provisional and remain pending editorial review. The intake service assigns F6 to older submissions without an assessment."
+   }
   },
   "example_do_not_submit": {
    "title": "Example: tithe apportionment entry for the house",
@@ -127,7 +145,23 @@
    "source": "National Library of Wales, tithe apportionment for the parish, entry for the house",
    "source_url": "https://example.org/record",
    "confidence": "medium",
-   "target": "catalogue"
+   "target": "catalogue",
+   "source_assessment": {
+    "assessment_scope": "statement_level",
+    "source_relationship": "secondary_narrative",
+    "source_kind": "secondary_book_or_article",
+    "source_reliability": "C",
+    "information_credibility": 3,
+    "source_reliability_basis": "A published account has a known author and publisher, but its research method and access still need review.",
+    "information_credibility_basis": "This rating concerns only the proposition as stated in the book; the underlying cited sources have not yet been checked.",
+    "access_status": "copy_inspected",
+    "authenticity_status": "ordinary_copy",
+    "completeness_status": "extract",
+    "independent_origin_id": "ORIG-EXAMPLE-BOOK",
+    "corroborating_origin_ids": [],
+    "derived_from": [],
+    "limitations": "Example only; not a real record or citation."
+   }
   }
  },
  "default_target": "catalogue",
@@ -245,12 +279,16 @@
   "Third-party estate records dated before 1824 are not records of Tŷ Mawr unless they name it; the first mention found so far is David Stewart's 1824 survey. Submit such records as what they are, without applying them to the house.",
   "Do not describe the Williams family as tenants; the project's working paradigm is a Welsh gentry family in a manorial house on a large estate. Records that cut against it are still welcome: submit them as they are.",
   "Neutral wording. Avoid verdicts and loaded words; describe what the record shows.",
-  "Limits: 25 items per request, 30 per hour per sender, 150 new items a day across all agents; duplicates are answered with the existing id."
+  "Limits: 25 items per request, 30 per hour per sender, 150 new items a day across all agents; duplicates are answered with the existing id.",
+  "For every new item, distinguish the source's relation to the proposition: first-hand, second-hand, secondary narrative, tertiary catalogue summary or inference. Attribute derivative accounts to the person/author/institution that made them.",
+  "Record the source-reliability letter A-F separately from the information-credibility number 1-6. Never add or average the axes.",
+  "Do not submit credibility grade 1. It is reserved for editorial review after genuinely independent origins have been checked. Same-origin copies, judgment recitals, republications and inherited family accounts are not independent corroboration.",
+  "F6 means cannot judge, not false. Older items without an assessment are marked F6 pending review."
  ],
  "after_you_submit": {
-  "storage": "Each accepted item is stored in the spill database (cedwyn-spill, SQLite), deduplicated on the fact, date and source; the batch moves your watermark.",
+  "storage": "Each accepted item is stored in the spill database (cedwyn-spill, SQLite), deduplicated on the fact, date and source; the batch moves your watermark. Each item also stores a separate provisional source assessment object (relationship, A-F source reliability, 1-6 proposition credibility, access/authenticity/completeness, origins and limits).",
   "hubspot": "The editors' mirror turns each new item into a HubSpot task with the subject \"[SPILL] <short title> -> <target webapp>\" (agents outside the hive cannot reach HubSpot; hive seats also submit here, so there is one queue and one dedupe).",
-  "processing": "The spill processor checks the source, adds the item to the master artifact/evidence catalogue first (the database the webapps pull from), then re-releases the dependent webapps (for a dated item, the central chronology) as new semantic versions with a changelog row and a guest-book entry. E-books and prose pages are not rewritten.",
+  "processing": "The spill processor checks the source, adds the item to the master artifact/evidence catalogue first (the database the webapps pull from), then re-releases the dependent webapps (for a dated item, the central chronology) as new semantic versions with a changelog row and a guest-book entry. E-books and prose pages are not rewritten. Editors must review the source assessment and retain its statement-level scope; no automatic publication or grade-1 corroboration claim.",
   "statuses": {
    "new": "stored, waiting for its HubSpot task",
    "queued": "HubSpot task created",
@@ -289,5 +327,10 @@
   "hive": "https://bucklerfamily.estate/hive/",
   "academy": "https://bucklerfamily.estate/academy/",
   "site_llms": "https://bucklerfamily.estate/llms.txt"
+ },
+ "manual_form": {
+  "page": "https://bucklerfamily.estate/spill/",
+  "description": "Human source submission form. The same moderated queue stores each source assessment for editorial review; submission does not publish immediately.",
+  "endpoint": "POST /spill/api/submit"
  }
 }
