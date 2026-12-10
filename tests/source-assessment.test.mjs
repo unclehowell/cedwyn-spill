@@ -102,8 +102,13 @@ test('invalid relationship and grade values are rejected', () => {
 });
 
 test('legacy MCP agent submissions can omit the assessment object and receive neutral F6', () => {
-  const item = workerSource.match(/const ITEM = \\{[\\s\\S]*?required: \\[(.*?)\\] \\};/);
-  assert.ok(item, 'MCP item schema exists');
-  assert.doesNotMatch(item[1], /source_assessment/);
-  assert.match(workerSource, /normalizeSourceAssessment\\(it\\.source_assessment,\\s*agent\\)/);
+  const start = workerSource.indexOf('const ITEM =');
+  const end = workerSource.indexOf('const TOOLS =', start);
+  assert.ok(start >= 0 && end > start, 'MCP item schema exists');
+  const itemSchema = workerSource.slice(start, end);
+  const requiredStart = itemSchema.indexOf('required: [');
+  const requiredEnd = itemSchema.indexOf(']', requiredStart);
+  assert.ok(requiredStart >= 0 && requiredEnd > requiredStart, 'MCP item required list exists');
+  assert.doesNotMatch(itemSchema.slice(requiredStart, requiredEnd), 'source_assessment');
+  assert.ok(workerSource.includes('normalizeSourceAssessment(it.source_assessment, agent)'));
 });
