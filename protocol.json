@@ -134,7 +134,8 @@
     "independent_origin_id": "the origin ID of this source; preserve an existing value where known",
     "corroborating_origin_ids": "IDs of genuinely separate origins that support this exact proposition; never list copies or recitals from the same source",
     "derived_from": "source IDs from which this account, transcription or summary derives",
-    "status": "Submitter ratings are provisional and remain pending editorial review. The intake service assigns F6 to older submissions without an assessment."
+    "status": "Submitter ratings are provisional and remain pending editorial review. The intake service assigns F6 to older submissions without an assessment.",
+    "source_relationship_basis": "required: identify who created/said the source, whether they personally witnessed or participated in the event or are relaying another account, and the evidence for that distinction"
    }
   },
   "example_do_not_submit": {
