@@ -34,3 +34,22 @@
 .spw-cmd button{flex:none;font:inherit;font-size:.8rem;padding:4px 10px;border:1px solid #c9d0d8;border-radius:6px;background:#f6f7f9;cursor:pointer}
 .spw-kpi{display:flex;gap:10px;margin:0 0 10px;flex-wrap:wrap}.spw-kpi div{background:#fff;border:1px solid #e1e5ea;border-radius:10px;padding:6px 10px;font-size:.78rem}.spw-kpi b{display:block;font-size:1.2rem}
 .spw-links{font-size:.8rem;margin:0 0 10px;overflow-wrap:anywhere}.spw-links a{color:inherit}
+
+/* Human source intake — responsive, labelled and separate from the agent dashboard */
+.spw-intake>p{margin:0 0 10px;font-size:.86rem}
+.spw-intake form{display:block}
+.spw-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:8px 0}
+.spw-form-grid label{display:flex;flex-direction:column;gap:4px;min-width:0;font-size:.82rem;font-weight:600}
+.spw-form-grid .spw-wide{grid-column:1/-1}
+.spw-intake input:not([type=checkbox]),.spw-intake select,.spw-intake textarea{width:100%;min-width:0;max-width:100%;padding:8px;border:1px solid #c9d0d8;border-radius:6px;background:#fff;color:#1d2733;font:400 .88rem/1.35 system-ui,-apple-system,"Segoe UI",sans-serif}
+.spw-intake textarea{resize:vertical}
+.spw-intake input:focus,.spw-intake select:focus,.spw-intake textarea:focus{outline:2px solid #4a78a8;outline-offset:1px}
+.spw-intake fieldset{border:1px solid #d8dee6;border-radius:8px;padding:9px;margin:10px 0}
+.spw-intake legend{font-size:.9rem;font-weight:650;padding:0 4px}
+.spw-help{font-size:.78rem;opacity:.82;margin:0 0 8px}
+.spw-intake .spw-check{flex-direction:row;align-items:flex-start;font-weight:500}
+.spw-intake .spw-check input{flex:none;margin:3px 4px 0 0}
+.spw-intake button[type=submit]{border:1px solid #1f3b57;border-radius:6px;background:#1f3b57;color:#fff;font:600 .9rem system-ui,sans-serif;padding:9px 13px;cursor:pointer}
+.spw-intake button[disabled]{opacity:.55;cursor:wait}
+.spw-form-status{min-height:1.2em;margin:8px 0 0;font-size:.84rem;overflow-wrap:anywhere}
+@media(max-width:620px){.spw-form-grid{grid-template-columns:1fr}.spw-form-grid .spw-wide{grid-column:auto}}
