@@ -136,7 +136,9 @@
     "derived_from": "source IDs from which this account, transcription or summary derives",
     "status": "Submitter ratings are provisional and remain pending editorial review. The intake service assigns F6 to older submissions without an assessment.",
     "source_relationship_basis": "required: identify who created/said the source, whether they personally witnessed or participated in the event or are relaying another account, and the evidence for that distinction"
-   }
+   },
+   "source_reliability_basis": "required for every grade, including F: explain the source's provenance/access/history or why there is insufficient information to judge",
+   "information_credibility_basis": "required for every grade, including 6: explain why this precise proposition is supported, doubtful or cannot yet be judged"
   },
   "example_do_not_submit": {
    "title": "Example: tithe apportionment entry for the house",
