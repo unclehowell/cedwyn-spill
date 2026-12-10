@@ -88,8 +88,8 @@ export function normalizeSourceAssessment(raw, agent) {
   if (!ASSESSMENT_AUTHENTICITY.includes(auth)) miss.push('authenticity_status is invalid');
   if (!ASSESSMENT_COMPLETENESS.includes(complete)) miss.push('completeness_status is invalid');
   if (rb.length < 8) miss.push('source_relationship_basis must explain who created or reported the source and whether they directly observed the event');
-  if (sr !== 'F' && sb.length < 8) miss.push('source_reliability_basis must explain the selected source grade');
-  if (ic !== 6 && ib.length < 8) miss.push('information_credibility_basis must explain the selected information grade');
+  if (sb.length < 8) miss.push('source_reliability_basis must explain the selected source grade or why it cannot be judged');
+  if (ib.length < 8) miss.push('information_credibility_basis must explain the selected information grade or why it cannot be judged');
   if (ic === 1) miss.push('information_credibility 1 is editor-only: submit independent origin IDs and let an editor verify them before assigning 1');
   if (origin && corroborating.includes(origin)) miss.push('the source origin cannot corroborate itself');
   if (miss.length) return { ok: false, error: miss.join('; ') };
