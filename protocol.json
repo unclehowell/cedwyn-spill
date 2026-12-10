@@ -120,7 +120,6 @@
    "target_page": "the page or section, if you know it (path on cedwyn.bucklerfamily.estate)",
    "conversation_at": "required. ISO timestamp of the message in your conversation with the owner where this came up",
    "source_assessment": {
-    "required_for_new_submissions": true,
     "assessment_scope": "statement_level for a precise proposition; use record_level_screen only for provisional triage",
     "source_relationship": "required. first_hand_contemporaneous | official_record_of_its_own_action | first_hand_retrospective_testimony | second_hand_account | secondary_narrative | tertiary_summary_or_catalogue_description | research_inference | unknown",
     "source_kind": "official_record | private_record | oral_testimony | press | diary_or_journal | secondary_book_or_article | institutional_catalogue | web_transcription | image_or_photograph | research_note | other | unknown",
@@ -135,7 +134,9 @@
     "corroborating_origin_ids": "IDs of genuinely separate origins that support this exact proposition; never list copies or recitals from the same source",
     "derived_from": "source IDs from which this account, transcription or summary derives",
     "status": "Submitter ratings are provisional and remain pending editorial review. The intake service assigns F6 to older submissions without an assessment.",
-    "source_relationship_basis": "required: identify who created/said the source, whether they personally witnessed or participated in the event or are relaying another account, and the evidence for that distinction"
+    "source_relationship_basis": "required: identify who created/said the source, whether they personally witnessed or participated in the event or are relaying another account, and the evidence for that distinction",
+    "human_form_required": true,
+    "legacy_agent_calls": "Optional for backward compatibility. If an older agent omits the entire source_assessment object, the intake service accepts the item and records a neutral F6 unscored assessment with an explicit missing-provenance rationale and pending editorial review. New human form submissions require the complete assessment."
    },
    "source_reliability_basis": "required for every grade, including F: explain the source's provenance/access/history or why there is insufficient information to judge",
    "information_credibility_basis": "required for every grade, including 6: explain why this precise proposition is supported, doubtful or cannot yet be judged"
@@ -286,7 +287,8 @@
   "For every new item, distinguish the source's relation to the proposition: first-hand, second-hand, secondary narrative, tertiary catalogue summary or inference. Attribute derivative accounts to the person/author/institution that made them.",
   "Record the source-reliability letter A-F separately from the information-credibility number 1-6. Never add or average the axes.",
   "Do not submit credibility grade 1. It is reserved for editorial review after genuinely independent origins have been checked. Same-origin copies, judgment recitals, republications and inherited family accounts are not independent corroboration.",
-  "F6 means cannot judge, not false. Older items without an assessment are marked F6 pending review."
+  "F6 means cannot judge, not false. Older items without an assessment are marked F6 pending review.",
+  "Backward compatibility: an existing agent may omit source_assessment. The intake service will accept the item but store it with a neutral F6 unscored assessment and pending review. The human submission form requires the full relationship, basis and two-axis assessment."
  ],
  "after_you_submit": {
   "storage": "Each accepted item is stored in the spill database (cedwyn-spill, SQLite), deduplicated on the fact, date and source; the batch moves your watermark. Each item also stores a separate provisional source assessment object (relationship, A-F source reliability, 1-6 proposition credibility, access/authenticity/completeness, origins and limits).",
