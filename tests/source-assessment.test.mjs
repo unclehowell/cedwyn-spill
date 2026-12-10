@@ -5,6 +5,7 @@ import { normalizeSourceAssessment } from '../worker/index.js';
 const base = {
   assessment_scope: 'statement_level',
   source_relationship: 'second_hand_account',
+  source_relationship_basis: 'The named speaker reports an account from another family member rather than describing a personal observation of the event.',
   source_kind: 'oral_testimony',
   source_reliability: 'C',
   information_credibility: 3,
@@ -43,6 +44,13 @@ test('grade 1 cannot be self-assigned at intake, even when IDs are supplied', ()
   const result = normalizeSourceAssessment({ ...base, information_credibility: 1 }, 'reviewer');
   assert.equal(result.ok, false);
   assert.match(result.error, /editor-only/);
+});
+
+test('missing directness rationale is rejected', () => {
+  const { source_relationship_basis, ...withoutBasis } = base;
+  const result = normalizeSourceAssessment(withoutBasis, 'reviewer');
+  assert.equal(result.ok, false);
+  assert.match(result.error, /source_relationship_basis/);
 });
 
 test('a source cannot corroborate itself', () => {
