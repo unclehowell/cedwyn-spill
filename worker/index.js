@@ -41,6 +41,7 @@ export function normalizeSourceAssessment(raw, agent) {
       model: 'cedwyn-source-assessment/1.0.0',
       assessment_scope: 'record_level_screen',
       source_relationship: 'unknown',
+      source_relationship_basis: 'Relationship not provided by this legacy submission; source creator, directness and chain of reporting are unknown pending editor review.',
       source_kind: 'unknown',
       source_reliability: 'F',
       information_credibility: 6,
@@ -67,6 +68,7 @@ export function normalizeSourceAssessment(raw, agent) {
   const sr = clip(raw.source_reliability, 1).toUpperCase();
   const ic = Number(raw.information_credibility);
   const scope = clip(raw.assessment_scope || 'statement_level', 40).toLowerCase();
+  const rb = clip(raw.source_relationship_basis, 800);
   const sb = clip(raw.source_reliability_basis, 800);
   const ib = clip(raw.information_credibility_basis, 800);
   const access = clip(raw.access_status || 'not_inspected', 40).toLowerCase();
@@ -85,6 +87,7 @@ export function normalizeSourceAssessment(raw, agent) {
   if (!ASSESSMENT_ACCESS.includes(access)) miss.push('access_status is invalid');
   if (!ASSESSMENT_AUTHENTICITY.includes(auth)) miss.push('authenticity_status is invalid');
   if (!ASSESSMENT_COMPLETENESS.includes(complete)) miss.push('completeness_status is invalid');
+  if (rb.length < 8) miss.push('source_relationship_basis must explain who created or reported the source and whether they directly observed the event');
   if (sr !== 'F' && sb.length < 8) miss.push('source_reliability_basis must explain the selected source grade');
   if (ic !== 6 && ib.length < 8) miss.push('information_credibility_basis must explain the selected information grade');
   if (ic === 1) miss.push('information_credibility 1 is editor-only: submit independent origin IDs and let an editor verify them before assigning 1');
@@ -96,6 +99,7 @@ export function normalizeSourceAssessment(raw, agent) {
       model: 'cedwyn-source-assessment/1.0.0',
       assessment_scope: scope,
       source_relationship: rel,
+      source_relationship_basis: rb,
       source_kind: kind,
       source_reliability: sr,
       information_credibility: ic,
@@ -298,6 +302,7 @@ async function checkPublished(q) {
 const ASSESSMENT_ITEM = { type: 'object', properties: {
   assessment_scope: { type: 'string', enum: ['statement_level','record_level_screen'] },
   source_relationship: { type: 'string', enum: ASSESSMENT_RELATIONSHIPS, description: 'How the source relates to this exact proposition; distinguish direct first-hand, retrospective, second-hand or narrative.' },
+  source_relationship_basis: { type: 'string', description: 'Who created or reported the source; whether they directly witnessed/participated or repeated another account; the basis for classifying directness.' },
   source_kind: { type: 'string', enum: ASSESSMENT_KINDS },
   source_reliability: { type: 'string', enum: ['A','B','C','D','E','F'], description: 'A-F: reliability of the source, separate from the proposition.' },
   information_credibility: { type: 'integer', minimum: 1, maximum: 6, description: '1-6: credibility of this precise proposition. Intake accepts 2-6; 1 is reserved for editor verification.' },
@@ -310,7 +315,7 @@ const ASSESSMENT_ITEM = { type: 'object', properties: {
   corroborating_origin_ids: { type: 'array', items: { type: 'string' }, maxItems: 12 },
   derived_from: { type: 'array', items: { type: 'string' }, maxItems: 20 },
   limitations: { type: 'string' }
-}, required: ['assessment_scope','source_relationship','source_reliability','information_credibility','source_reliability_basis','information_credibility_basis'] };
+}, required: ['assessment_scope','source_relationship','source_relationship_basis','source_reliability','information_credibility','source_reliability_basis','information_credibility_basis'] };
 const ITEM = { type: 'object', properties: {
   title: { type: 'string' },
   fact: { type: 'string', description: 'one fact or exact proposition on the subject; state who says it and quote where possible' },
