@@ -322,7 +322,7 @@ const ITEM = { type: 'object', properties: {
   source_assessment: ASSESSMENT_ITEM,
   target: { type: 'string', enum: TARGETS, description: 'default catalogue (the master artifact/evidence catalogue)' },
   target_page: { type: 'string' }
-}, required: ['fact', 'date', 'conversation_at', 'confidence'] };
+}, required: ['fact', 'date', 'conversation_at', 'confidence', 'source_assessment'] };
 const TOOLS = [
   { name: 'spill_protocol', description: 'The spill protocol: source window (your own conversation with the owner since your last spill), scope, item format, rules.', inputSchema: { type: 'object', properties: {} } },
   { name: 'spill_get_last_spill', description: 'Where to start: your previous spill time and window end for this agent and session (first spill: go through all history). Call this first.', inputSchema: { type: 'object', properties: { agent: { type: 'string' }, session_id: { type: 'string' } }, required: ['agent'] } },
