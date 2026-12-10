@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+
+const workerSource = await readFile(new URL('../worker/index.js', import.meta.url), 'utf8');
 import { normalizeSourceAssessment } from '../worker/index.js';
 
 const base = {
@@ -96,4 +99,9 @@ test('invalid relationship and grade values are rejected', () => {
   assert.equal(result.ok, false);
   assert.match(result.error, /source_relationship/);
   assert.match(result.error, /source_reliability/);
+});
+
+test('legacy MCP agent submissions can omit the assessment object and receive neutral F6', () => {
+  assert.doesNotMatch(workerSource, /required: \\[[^\\]]*source_assessment/);
+  assert.match(workerSource, /normalizeSourceAssessment\\(it\\.source_assessment, agent\\)/);
 });
