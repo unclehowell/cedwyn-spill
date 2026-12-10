@@ -53,6 +53,19 @@ test('missing directness rationale is rejected', () => {
   assert.match(result.error, /source_relationship_basis/);
 });
 
+test('F6 still requires reasons explaining why both axes cannot be judged', () => {
+  const result = normalizeSourceAssessment({
+    ...base,
+    source_reliability: 'F',
+    information_credibility: 6,
+    source_reliability_basis: '',
+    information_credibility_basis: ''
+  }, 'reviewer');
+  assert.equal(result.ok, false);
+  assert.match(result.error, /source_reliability_basis/);
+  assert.match(result.error, /information_credibility_basis/);
+});
+
 test('a source cannot corroborate itself', () => {
   const result = normalizeSourceAssessment({ ...base, corroborating_origin_ids: ['ORIG-TEST-A'] }, 'reviewer');
   assert.equal(result.ok, false);
