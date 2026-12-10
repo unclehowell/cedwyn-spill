@@ -72,7 +72,7 @@ if(sourceForm){
    title:val("title"),fact:val("fact"),date:val("date"),source:val("source"),source_url:val("source_url"),
    confidence:val("confidence"),target:"catalogue",conversation_at:now,
    source_assessment:{
-    assessment_scope:"statement_level",source_relationship:val("source_relationship"),source_kind:val("source_kind"),
+    assessment_scope:"statement_level",source_relationship:val("source_relationship"),source_relationship_basis:val("source_relationship_basis"),source_kind:val("source_kind"),
     source_reliability:val("source_reliability"),information_credibility:Number(val("information_credibility")),
     source_reliability_basis:val("source_reliability_basis"),information_credibility_basis:val("information_credibility_basis"),
     access_status:val("access_status"),authenticity_status:val("authenticity_status"),completeness_status:val("completeness_status"),
