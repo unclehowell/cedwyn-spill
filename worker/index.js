@@ -7,7 +7,7 @@ import ASSETS from './assets.js';
 // side turns new items into HubSpot tasks "[SPILL] <short title> -> <target webapp>", and the spill processor adds checked items
 // to the target webapp's database and re-releases that webapp's branch. Free plan only. - Cedwyn editors
 
-const VERSION = '1.2.0';
+const VERSION = '1.2.1';
 const SITE = 'https://bucklerfamily.estate';
 const WORKER_HOST = 'cedwyn-datro.bucklerfamily.estate';
 const DAY_CAP = 150;            // new items stored per UTC day (keeps writes under ~200/day)
