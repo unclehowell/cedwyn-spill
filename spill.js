@@ -59,6 +59,43 @@ load();setInterval(load,5*60*1000);
 var cp=$("sp-copy");if(cp)cp.addEventListener("click",function(){var t=$("sp-cmd").textContent;try{navigator.clipboard.writeText(t).then(function(){cp.textContent="Copied";setTimeout(function(){cp.textContent="Copy";},1500);});}catch(e){}});
 
 
+/* Keep an in-progress human submission safe if the shared site shell replaces form controls.
+   The draft is tab-local only; it is cleared only after the server confirms storage. */
+var SOURCE_DRAFT_KEY="cedwyn-spill-source-form:v1";
+function readSourceDraft(){try{return JSON.parse(sessionStorage.getItem(SOURCE_DRAFT_KEY)||"{}");}catch(e){return {};}}
+function writeSourceDraft(draft){try{sessionStorage.setItem(SOURCE_DRAFT_KEY,JSON.stringify(draft));}catch(e){}}
+function restoreSourceDraft(){
+ var form=$("source-form");if(!form)return;
+ var draft=readSourceDraft();
+ Object.keys(draft).forEach(function(name){
+  var el=form.elements.namedItem(name);if(!el)return;
+  if(el.type==="checkbox")el.checked=!!draft[name];
+  else if(typeof draft[name]==="string" && el.value!==draft[name])el.value=draft[name];
+ });
+}
+function saveSourceDraft(ev){
+ var form=$("source-form"),el=ev.target;if(!form||!el||!el.name||!form.contains(el))return;
+ var draft=readSourceDraft();
+ draft[el.name]=el.type==="checkbox"?el.checked:el.value;
+ writeSourceDraft(draft);
+ /* Re-apply after other site-shell listeners have run; this prevents a stale shell
+    render from blanking a value the user has just entered. */
+ window.requestAnimationFrame(function(){
+  var live=form.elements.namedItem(el.name);
+  if(!live)return;
+  if(live.type==="checkbox")live.checked=!!draft[el.name];
+  else if(live.value!==draft[el.name])live.value=draft[el.name];
+ });
+}
+d.addEventListener("input",saveSourceDraft,true);
+d.addEventListener("change",saveSourceDraft,true);
+restoreSourceDraft();
+var sourceDraftObserver=new MutationObserver(function(){restoreSourceDraft();});
+var sourceFormNode=$("source-form");
+if(sourceFormNode)sourceDraftObserver.observe(sourceFormNode,{childList:true,subtree:true});
+window.addEventListener("pageshow",restoreSourceDraft);
+window.addEventListener("pagehide",function(){if(sourceDraftObserver)sourceDraftObserver.disconnect();});
+
 /* Human source intake uses the same moderated queue as agent submissions. */
 var sourceForm=$("source-form");
 if(sourceForm){
@@ -90,7 +127,7 @@ if(sourceForm){
    var first=(result.results||[])[0]||{};
    if(first.result==="stored"){
     if(status)status.textContent="Received as "+first.id+". It is awaiting source verification and editorial review; it is not yet published.";
-    sourceForm.reset();
+    try{sessionStorage.removeItem(SOURCE_DRAFT_KEY);}catch(e){}\n    sourceForm.reset();
    }else if(first.result==="duplicate"){
     if(status)status.textContent="Possible duplicate: "+first.id+" ("+first.status+"). No new item was stored.";
    }else if(first.result==="rejected"){
