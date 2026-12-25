@@ -81,7 +81,7 @@ function saveSourceDraft(ev){
  /* Re-apply after other site-shell listeners have run; this prevents a stale shell
     render from blanking a value the user has just entered. */
  window.requestAnimationFrame(function(){
-  var live=form.elements.namedItem(el.name);
+  var current=$("source-form"),live=current&&current.elements.namedItem(el.name);
   if(!live)return;
   if(live.type==="checkbox")live.checked=!!draft[el.name];
   else if(live.value!==draft[el.name])live.value=draft[el.name];
@@ -92,9 +92,9 @@ d.addEventListener("change",saveSourceDraft,true);
 restoreSourceDraft();
 var sourceDraftObserver=new MutationObserver(function(){restoreSourceDraft();});
 var sourceFormNode=$("source-form");
-if(sourceFormNode)sourceDraftObserver.observe(sourceFormNode,{childList:true,subtree:true});
+if(d.body)sourceDraftObserver.observe(d.body,{childList:true,subtree:true});
 window.addEventListener("pageshow",restoreSourceDraft);
-window.addEventListener("pagehide",function(){if(sourceDraftObserver)sourceDraftObserver.disconnect();});
+
 
 /* Human source intake uses the same moderated queue as agent submissions. */
 var sourceForm=$("source-form");
