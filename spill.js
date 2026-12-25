@@ -1,4 +1,4 @@
-/* spill.js · webapp 44 of 59 · v1.2.0 · graphs (inline SVG) + WebMCP tools. - Cedwyn editors */
+/* spill.js · webapp 44 of 59 · v1.2.3 · graphs (inline SVG) + WebMCP tools. - Cedwyn editors */
 /* Header: "44 of 59" in the header's own numbering slot (.ghf-v2-name small) until the area registry gives the slot; the
    header's third row stays hidden except for the shared Garden banner (same rule as Tithe H3 v0.1.1). */
 (function(){
@@ -103,7 +103,8 @@ if(sourceForm){
   ev.preventDefault();
   var status=$("source-form-status"),button=$("source-submit"),fd=new FormData(sourceForm),now=new Date().toISOString();
   var val=function(k){return String(fd.get(k)||"").trim();};
-  var ids=function(k){return val(k).split(/[,;\\n]+/).map(function(x){return x.trim();}).filter(Boolean);};
+  var ids=function(k){return val(k).split(/[,;\
+]+/).map(function(x){return x.trim();}).filter(Boolean);};
   var submitter=val("submitter")||"Manual source form";
   var item={
    title:val("title"),fact:val("fact"),date:val("date"),source:val("source"),source_url:val("source_url"),
@@ -127,7 +128,8 @@ if(sourceForm){
    var first=(result.results||[])[0]||{};
    if(first.result==="stored"){
     if(status)status.textContent="Received as "+first.id+". It is awaiting source verification and editorial review; it is not yet published.";
-    try{sessionStorage.removeItem(SOURCE_DRAFT_KEY);}catch(e){}\n    sourceForm.reset();
+    try{sessionStorage.removeItem(SOURCE_DRAFT_KEY);}catch(e){}
+    sourceForm.reset();
    }else if(first.result==="duplicate"){
     if(status)status.textContent="Possible duplicate: "+first.id+" ("+first.status+"). No new item was stored.";
    }else if(first.result==="rejected"){
