@@ -53,3 +53,16 @@
 .spw-intake button[disabled]{opacity:.55;cursor:wait}
 .spw-form-status{min-height:1.2em;margin:8px 0 0;font-size:.84rem;overflow-wrap:anywhere}
 @media(max-width:620px){.spw-form-grid{grid-template-columns:1fr}.spw-form-grid .spw-wide{grid-column:auto}}
+
+/* Stats dashboard: gauges first, bars below, detail in modal */
+.spw-gauges{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.spw-gauge{border:1px solid #d8dee6;border-radius:10px;background:#fff;padding:8px 4px 4px;text-align:center;cursor:pointer;font:inherit;color:inherit}
+.spw-gauge svg{width:100%;max-width:150px;height:auto;display:block;margin:0 auto}
+.spw-gauge b{display:block;font-size:1.25rem;line-height:1.1}
+.spw-gauge span{font-size:.78rem;opacity:.85}
+.spw-note{font-size:.82rem;margin:8px 0 0;opacity:.9}
+.spw-modal{position:fixed;inset:0;background:rgba(20,30,45,.55);display:flex;align-items:center;justify-content:center;z-index:50;padding:16px}
+.spw-modal[hidden]{display:none}
+.spw-modal-card{background:#fff;color:#1d2733;border-radius:12px;max-width:440px;width:100%;padding:18px;position:relative}
+.spw-modal-card button{position:absolute;top:6px;right:10px;border:0;background:none;font-size:1.4rem;cursor:pointer}
+@media(max-width:620px){.spw-gauges{grid-template-columns:repeat(2,minmax(0,1fr))}}

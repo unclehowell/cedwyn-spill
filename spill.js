@@ -44,7 +44,31 @@ function cols(id,rows){var el=$(id);if(!el)return;
   if(i===0||i===n-1||n<=8||i%Math.ceil(n/6)===0)s+='<text class="lab" text-anchor="middle" x="'+(x+cw/2)+'" y="'+(H-4)+'">'+esc(r.l)+'</text>';});
  el.innerHTML='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+esc(id)+'">'+s+'</svg>';}
 var SC={"new":"b1",queued:"b2",accepted:"ok",released:"ok",declined:"bad",duplicate:"warn"};
+
+function gauge(label,value,max,detail){
+ var pct=max>0?Math.min(1,value/max):0,ang=Math.PI*(1-pct);
+ var x=60+48*Math.cos(ang),y=58-48*Math.sin(ang);
+ var arc=pct<=0?"":'<path d="M12 58 A48 48 0 '+(pct>0.5?1:0)+' 1 '+x.toFixed(1)+' '+y.toFixed(1)+'" fill="none" stroke="#2e7d4f" stroke-width="10" stroke-linecap="round"/>';
+ return '<button type="button" class="spw-gauge" data-title="'+esc(label)+'" data-detail="'+esc(detail)+'"><svg viewBox="0 0 120 66" role="img" aria-label="'+esc(label)+' '+value+'"><path d="M12 58 A48 48 0 0 1 108 58" fill="none" stroke="#d8dee6" stroke-width="10" stroke-linecap="round"/>'+arc+'</svg><b>'+value+'</b><span>'+esc(label)+'</span></button>';
+}
+function gauges(s){
+ var el=$("sp-gauges");if(!el)return;
+ var st=s.by_status||{},waiting=(st.new||0)+(st.queued||0),done=(st.accepted||0)+(st.released||0);
+ el.innerHTML=
+  gauge("items spilled",s.total||0,s.total||1,(s.total||0)+" items stored in Spill. Stored is not catalogued: each still needs checking and its own catalogue record.")+
+  gauge("waiting",waiting,s.total||1,waiting+" of "+(s.total||0)+" items are new or queued, still waiting to be checked and catalogued.")+
+  gauge("accepted / released",done,s.total||1,done+" of "+(s.total||0)+" items have been accepted or released. Declined: "+(st.declined||0)+". Duplicate: "+(st.duplicate||0)+".")+
+  gauge("today / daily intake",s.today_stored||0,s.day_cap||150,(s.today_stored||0)+" items stored today, daily intake cap "+(s.day_cap||150)+".");
+ var a=$("sp-asof");if(a)a.textContent="Counts as of "+new Date().toLocaleString("en-GB")+".";
+ el.querySelectorAll(".spw-gauge").forEach(function(b){b.addEventListener("click",function(){
+   $("sp-modal-title").textContent=b.getAttribute("data-title");
+   $("sp-modal-body").textContent=b.getAttribute("data-detail");
+   $("sp-modal").hidden=false;});});
+ var c=$("sp-modal-close");if(c)c.onclick=function(){$("sp-modal").hidden=true;};
+ var m=$("sp-modal");if(m)m.onclick=function(e){if(e.target===m)m.hidden=true;};
+}
 function draw(s){
+ gauges(s);
  $("sp-total").textContent=s.total;$("sp-today").textContent=s.today_stored+" / "+s.day_cap;
  hbars("g-status",["new","queued","accepted","released","declined","duplicate"].map(function(k){return{l:k,a:(s.by_status||{})[k]||0,c:SC[k]};}).concat([]),{lw:80});
  hbars("g-target",Object.keys(s.by_target||{}).sort(function(a,b){return s.by_target[b]-s.by_target[a];}).map(function(k){return{l:k,a:s.by_target[k]};}),{lw:110});
@@ -103,8 +127,7 @@ if(sourceForm){
   ev.preventDefault();
   var status=$("source-form-status"),button=$("source-submit"),fd=new FormData(sourceForm),now=new Date().toISOString();
   var val=function(k){return String(fd.get(k)||"").trim();};
-  var ids=function(k){return val(k).split(/[,;\
-]+/).map(function(x){return x.trim();}).filter(Boolean);};
+  var ids=function(k){return val(k).split(/[,;\s]+/).map(function(x){return x.trim();}).filter(Boolean);};
   var submitter=val("submitter")||"Manual source form";
   var item={
    title:val("title"),fact:val("fact"),date:val("date"),source:val("source"),source_url:val("source_url"),
