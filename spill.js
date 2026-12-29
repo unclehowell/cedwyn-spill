@@ -1,4 +1,4 @@
-/* spill.js · webapp 44 of 59 · v1.2.3 · graphs (inline SVG) + WebMCP tools. - Cedwyn editors */
+/* spill.js · webapp 44 of 59 · v1.3.0 · graphs (inline SVG) + WebMCP tools. - Cedwyn editors */
 /* Header: "44 of 59" in the header's own numbering slot (.ghf-v2-name small) until the area registry gives the slot; the
    header's third row stays hidden except for the shared Garden banner (same rule as Tithe H3 v0.1.1). */
 (function(){
@@ -119,6 +119,44 @@ var sourceFormNode=$("source-form");
 if(d.body)sourceDraftObserver.observe(d.body,{childList:true,subtree:true});
 window.addEventListener("pageshow",restoreSourceDraft);
 
+
+/* Agent batch form: forward the complete protocol envelope unchanged.
+   This same-origin form gives browser-only agents a safe POST path without reconstructing
+   the batch or substituting manual-form defaults for the original session metadata. */
+var agentBatchForm=$("agent-batch-form");
+if(agentBatchForm){
+ agentBatchForm.addEventListener("submit",function(ev){
+  ev.preventDefault();
+  var status=$("agent-batch-status"),button=$("agent-batch-submit"),field=$("agent-batch-json");
+  var raw=field?field.value:"",payload;
+  try{payload=JSON.parse(raw);}catch(error){if(status)status.textContent="Not submitted: invalid JSON — "+error.message;return;}
+  var bytes=new TextEncoder().encode(raw).length;
+  var missing=[];
+  if(!payload||Array.isArray(payload)||typeof payload!=="object")missing.push("top-level JSON object");
+  else{
+   if(typeof payload.agent!=="string"||!payload.agent.trim())missing.push("agent");
+   if(typeof payload.session_id!=="string"||!payload.session_id.trim())missing.push("session_id");
+   if(typeof payload.window_from!=="string"||!payload.window_from.trim())missing.push("window_from");
+   if(typeof payload.window_to!=="string"||!payload.window_to.trim())missing.push("window_to");
+   if(payload.catalogue_checked!==true)missing.push("catalogue_checked must be true");
+   if(!Array.isArray(payload.items)||payload.items.length<1||payload.items.length>25)missing.push("items must contain 1–25 entries");
+  }
+  if(missing.length){if(status)status.textContent="Not submitted: "+missing.join("; ");return;}
+  if(bytes>32768){if(status)status.textContent="Not submitted: "+bytes+" bytes exceeds the 32 KB protocol limit; split the batch.";return;}
+  if(button)button.disabled=true;
+  if(status)status.textContent="Sending the exact batch JSON to the review queue…";
+  fetch(BASE+"/submit",{method:"POST",headers:{"content-type":"application/json"},body:raw})
+   .then(function(response){return response.json().then(function(result){if(!response.ok)throw new Error(result.error||"HTTP "+response.status);return result;});})
+   .then(function(result){
+    var rows=result.results||[];
+    var lines=rows.map(function(row){return (row.result||"unknown")+": "+(row.id||row.title||"item")+(row.error?" — "+row.error:"");});
+    if(status)status.textContent="Server response: "+result.stored+" stored. "+lines.join(" | ")+(result.watermark?" | watermark advanced to "+result.watermark.last_window_to:"");
+    load();
+   })
+   .catch(function(error){if(status)status.textContent="Submission failed: "+String(error.message||error);})
+   .finally(function(){if(button)button.disabled=false;});
+ });
+}
 
 /* Human source intake uses the same moderated queue as agent submissions. */
 var sourceForm=$("source-form");
