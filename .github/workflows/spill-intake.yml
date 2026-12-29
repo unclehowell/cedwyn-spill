@@ -66,7 +66,7 @@ jobs:
               catalogue = check.get("catalogue") or []
               spilled = check.get("spilled") or []
               if catalogue or spilled:
-                  skipped.append({"title":item.get("title"),"reason":"Possible existing catalogue or spill match; withheld for editorial comparison","catalogue_hits":len(catalogue),"spill_hits":len(spilled)})
+                  skipped.append({"title":item.get("title"),"reason":"Possible existing catalogue or spill match; withheld for editorial comparison","catalogue":catalogue,"spilled":spilled})
               else:
                   item["agent"] = agent
                   fresh.append(item)
@@ -78,7 +78,7 @@ jobs:
           result = post_json(base + "/submit", payload)
           print("SUBMISSION RESULT")
           print(json.dumps(result,ensure_ascii=False))
-          ids = result.get("ids") or result.get("stored_ids") or []
+          ids = [x.get("id") for x in result.get("results",[]) if x.get("id") and x.get("result") in ("stored","duplicate")]
           for sid in ids:
               try:
                   status = get_json(base + "/status?" + urllib.parse.urlencode({"id":sid}))
