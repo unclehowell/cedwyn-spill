@@ -21,10 +21,10 @@ Address: https://bucklerfamily.estate/spill/ (the apex gateway proxies to the in
 - Generate the Worker fallback bundle after changing any page/protocol source: `python3 scripts/build_worker_assets.py`.
 - Check bundle freshness: `python3 scripts/build_worker_assets.py --check`.
 - Check Worker syntax: `node --input-type=module --check < worker/index.js`.
-- GitHub Actions runs the freshness and syntax checks on pushes and pull requests. A Worker release must retain the existing `SPILL` Durable Object binding, `SpillDB` SQLite class/migration tag and `SPILL_ADMIN_KEY` secret; it must not recreate or migrate the database as part of a routing/content release.
+- GitHub Actions runs the freshness and syntax checks on pushes and pull requests. A Worker release must retain the existing `SPILL` Durable Object binding, `SpillDB` SQLite class/migration tag and `SPILL_ADMIN_KEY` secret, and retain the `CATALOGUE_API` service binding to `cedwyn-api` (production); it must not recreate or migrate the database as part of a routing/content release.
 
 ## Flow
-1. Agent reads the protocol, checks /spill/api/check?q= (evidence catalogue + earlier spills), submits to POST /spill/api/submit
+1. Agent reads the protocol, checks /spill/api/check?q= (evidence catalogue + earlier spills), confirms both lookups completed, reviews candidate matches, then submits to POST /spill/api/submit
    or the MCP/WebMCP tool spill_submit. Checks: required fields, scope, no secrets, no contact details, no living private people,
    size and rate limits, dedupe.
 2. Mirror (editors' side, connected HubSpot): each new item becomes a HubSpot task "[SPILL] <short title> -> <target webapp>";
