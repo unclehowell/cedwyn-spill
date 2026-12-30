@@ -7,7 +7,7 @@ import ASSETS from './assets.js';
 // side turns new items into HubSpot tasks "[SPILL] <short title> -> <target webapp>", and the spill processor adds checked items
 // to the target webapp's database and re-releases that webapp's branch. Free plan only. - Cedwyn editors
 
-const VERSION = '1.2.3';
+const VERSION = '1.6.4';
 const SITE = 'https://bucklerfamily.estate';
 const WORKER_HOST = 'cedwyn-datro.bucklerfamily.estate';
 const DAY_CAP = 150;            // new items stored per UTC day (keeps writes under ~200/day)
@@ -289,13 +289,75 @@ const DB = env => env.SPILL.get(env.SPILL.idFromName('main'));
 const doFetch = (env, path, init) => DB(env).fetch('https://spill.internal' + path, init);
 async function senderOf(req, env) { return (await sha((req.headers.get('cf-connecting-ip') || 'x') + '|' + (env.SPILL_ADMIN_KEY || 'salt') + '|' + new Date().toISOString().slice(0, 10))).slice(0, 16); }
 
-async function checkPublished(q) {
-  q = clip(q, 120); if (!q) return { error: 'q required' };
-  const out = { q, catalogue: [], chronology_url: SITE + '/wayback/chronology/chronology.json', search_pages: [SITE + '/docs/', SITE + '/sitemap.xml', SITE + '/llms.txt'] };
-  try {
-    const r = await fetch(SITE + '/api/catalogue?limit=10&q=' + encodeURIComponent(q), { cf: { cacheTtl: 300 } });
-    const j = await r.json(); out.catalogue_total = j.total; out.catalogue = (j.items || []).slice(0, 10).map(x => ({ id: x.id, kind: x.kind, title: x.title, date: x.date_display, page: x.page }));
-  } catch (e) { out.catalogue_error = 'catalogue search did not answer'; }
+export async function checkForDuplicates(q, env) {
+  q = clip(q, 120);
+  if (!q) return { error: 'q required', checks_complete: false };
+
+  const out = {
+    q,
+    catalogue: [],
+    spilled: [],
+    chronology_url: SITE + '/wayback/chronology/chronology.json',
+    search_pages: [SITE + '/docs/', SITE + '/sitemap.xml', SITE + '/llms.txt']
+  };
+
+  const catalogueResult = await (async () => {
+    if (!env.CATALOGUE_API || typeof env.CATALOGUE_API.fetch !== 'function') {
+      throw new Error('catalogue service binding is unavailable');
+    }
+    const url = new URL('/api/catalogue', 'https://cedwyn-api.internal');
+    url.searchParams.set('limit', '10');
+    url.searchParams.set('q', q);
+    const response = await env.CATALOGUE_API.fetch(new Request(url.toString(), {
+      method: 'GET',
+      headers: { accept: 'application/json' }
+    }));
+    if (!response || !response.ok) throw new Error('catalogue service returned a non-success response');
+    const data = await response.json();
+    if (!data || !Number.isSafeInteger(data.total) || data.total < 0 || !Array.isArray(data.items)) {
+      throw new Error('catalogue service returned an unexpected response');
+    }
+    return {
+      total: data.total,
+      items: data.items.slice(0, 10).map(item => ({
+        id: clip(item && item.id, 80),
+        kind: clip(item && item.kind, 80),
+        title: clip(item && item.title, 220),
+        date: clip(item && item.date_display, 80),
+        page: clip(item && item.page, 240)
+      }))
+    };
+  })().then(value => ({ ok: true, value }), () => ({ ok: false }));
+
+  const spillResult = await (async () => {
+    const response = await doFetch(env, '/similar?q=' + encodeURIComponent(q));
+    if (!response || !response.ok) throw new Error('Spill similarity lookup returned a non-success response');
+    const data = await response.json();
+    if (!data || !Array.isArray(data.hits)) throw new Error('Spill similarity lookup returned an unexpected response');
+    return data.hits.slice(0, 10);
+  })().then(value => ({ ok: true, value }), () => ({ ok: false }));
+
+  out.catalogue_verified = catalogueResult.ok;
+  out.spill_similarity_verified = spillResult.ok;
+  if (catalogueResult.ok) {
+    out.catalogue_total = catalogueResult.value.total;
+    out.catalogue = catalogueResult.value.items;
+  } else {
+    out.catalogue_error = 'catalogue lookup did not complete; do not treat this as an empty result';
+  }
+  if (spillResult.ok) {
+    out.spilled = spillResult.value;
+  } else {
+    out.spilled_error = 'previous Spill lookup did not complete; do not treat this as an empty result';
+  }
+  out.checks_complete = out.catalogue_verified && out.spill_similarity_verified;
+  out.candidate_review_required = out.checks_complete && (out.catalogue_total > 0 || out.spilled.length > 0);
+  out.guidance = !out.checks_complete
+    ? 'Checks incomplete. Do not submit this item until both lookups complete successfully.'
+    : out.candidate_review_required
+      ? 'Candidate matches were found. Review them before deciding whether this exact fact or record is already held.'
+      : 'Both lookups completed; no candidate matches were returned for this query.';
+
   return out;
 }
 
@@ -332,7 +394,7 @@ const TOOLS = [
   { name: 'spill_protocol', description: 'The spill protocol: source window (your own conversation with the owner since your last spill), scope, item format, rules.', inputSchema: { type: 'object', properties: {} } },
   { name: 'spill_get_last_spill', description: 'Where to start: your previous spill time and window end for this agent and session (first spill: go through all history). Call this first.', inputSchema: { type: 'object', properties: { agent: { type: 'string' }, session_id: { type: 'string' } }, required: ['agent'] } },
   { name: 'get_last_spill', description: 'Alias of spill_get_last_spill.', inputSchema: { type: 'object', properties: { agent: { type: 'string' }, session_id: { type: 'string' } }, required: ['agent'] } },
-  { name: 'spill_check_published', description: 'Search the published evidence catalogue (and earlier spills) before you submit; send only original or novel facts.', inputSchema: { type: 'object', properties: { q: { type: 'string', description: 'a few words: names, place, year, record type' } }, required: ['q'] } },
+  { name: 'spill_check_published', description: 'Search the published evidence catalogue and earlier Spill items before submission. Require checks_complete=true; stop if either source lookup fails, and review returned candidates.', inputSchema: { type: 'object', properties: { q: { type: 'string', description: 'a few words: names, place, year, record type' } }, required: ['q'] } },
   { name: 'spill_submit', description: 'Submit up to 25 original facts from your own conversation with the owner (window_from..window_to) that the evidence catalogue does not hold: Williams family, Tŷ Mawr / Great House Farm, the Cedwyn estate, BP Properties v Buckler. Facts only; each with a source or citation, its date and the conversation timestamp.', inputSchema: { type: 'object', properties: { agent: { type: 'string' }, session_id: { type: 'string' }, window_from: { type: 'string', description: 'ISO timestamp from spill_get_last_spill, or "start"' }, window_to: { type: 'string', description: 'ISO timestamp of the latest message you went through' }, catalogue_checked: { type: 'boolean', description: 'true: you searched the catalogue for every item' }, items: { type: 'array', maxItems: 25, items: ITEM } }, required: ['agent', 'session_id', 'window_from', 'window_to', 'catalogue_checked', 'items'] } },
   { name: 'spill_status', description: 'Status of a submitted item (new, queued, accepted, declined, released, duplicate).', inputSchema: { type: 'object', properties: { id: { type: 'string', description: 'SP-00012' } }, required: ['id'] } },
   { name: 'spill_stats', description: 'Counts of spilled items by status, target, confidence, day and decade.', inputSchema: { type: 'object', properties: {} } },
@@ -342,7 +404,7 @@ const TOOLS = [
 async function runTool(env, req, name, a) {
   a = a || {};
   if (name === 'spill_protocol') return JSON.parse(ASSETS['protocol.json'].body);
-  if (name === 'spill_check_published') { const c = await checkPublished(a.q); c.spilled = (await (await doFetch(env, '/similar?q=' + encodeURIComponent(clip(a.q, 120)))).json()).hits; return c; }
+  if (name === 'spill_check_published') return await checkForDuplicates(a.q, env);
   if (name === 'spill_get_last_spill' || name === 'get_last_spill') return await (await doFetch(env, '/last_spill?agent=' + encodeURIComponent(a.agent || '') + '&session=' + encodeURIComponent(a.session_id || ''))).json();
   if (name === 'spill_submit') return await (await doFetch(env, '/submit', { method: 'POST', body: JSON.stringify({ items: Array.isArray(a.items) ? a.items : [], batch: { agent: a.agent, session_id: a.session_id, window_from: a.window_from, window_to: a.window_to, catalogue_checked: a.catalogue_checked }, sender: await senderOf(req, env) }) })).json();
   if (name === 'spill_status') return await (await doFetch(env, '/status?id=' + encodeURIComponent(a.id || ''))).json();
@@ -394,7 +456,7 @@ export default {
         const d = await doFetch(env, '/submit', { method: 'POST', body: JSON.stringify({ items, batch, sender: await senderOf(req, env) }) });
         return json(await d.json(), d.status);
       }
-      if (sub === '/check') { const c = await checkPublished(u.searchParams.get('q')); c.spilled = (await (await doFetch(env, '/similar' + u.search)).json()).hits; return json(c); }
+      if (sub === '/check') { const result = await checkForDuplicates(u.searchParams.get('q'), env); return json(result, result.error ? 400 : 200); }
       if (sub === '/status' || sub === '/stats' || sub === '/similar' || sub === '/last_spill') { const d = await doFetch(env, sub + u.search); return json(await d.json(), d.status); }
       if (sub === '/db') { const d = await doFetch(env, '/dbinfo'); return json(await d.json(), d.status); }
       if (sub === '/guestbook') { const d = await doFetch(env, '/guestbook', req.method === 'POST' ? { method: 'POST', body: await req.text() } : undefined); return json(await d.json(), d.status); }

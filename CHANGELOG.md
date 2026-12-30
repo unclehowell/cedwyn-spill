@@ -3,6 +3,7 @@
 
 | Version | Date | Change |
 |---|---|---|
+| 1.3.1 | 30 Dec 2026 | Repair catalogue duplicate lookup via the `cedwyn-api` service binding; validate both catalogue and prior-Spill lookup results; expose explicit check-completion and candidate-review status. |
 | 1.2.3 | 25 Dec 2026 | Preserve human intake drafts in tab-local session storage and restore them if shared-shell scripts replace form controls; clear only after server-confirmed storage. |
 | 1.2.2 | 23 Dec 2026 | Human view cleaned: agent submission form collapsed at bottom; agents use API/MCP/llms.txt (owner direction). |
 | 1.2.1 | 23 Dec 2026 | Remove intro paragraph; move spill command, agent links and intake stats to bottom of page (owner direction). |

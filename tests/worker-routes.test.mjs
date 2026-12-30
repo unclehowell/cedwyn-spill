@@ -32,7 +32,7 @@ test('public page assets use the apex origin and release version', () => {
   const raw = assets.slice(assets.indexOf(marker) + marker.length).trim().replace(/;$/, '');
   const parsed = JSON.parse(raw);
   const protocol = JSON.parse(parsed['protocol.json'].body);
-  assert.equal(protocol.version, '1.3.0');
+  assert.equal(protocol.version, '1.3.1');
   assert.equal(protocol.page, 'https://bucklerfamily.estate/spill/');
   assert.ok(parsed['llms.txt'].body.includes('https://bucklerfamily.estate/spill/protocol.json'));
   assert.ok(parsed['index.html'].body.includes('id="source-form"'), 'manual source form must be bundled');
