@@ -1,10 +1,15 @@
-# Spill (webapp 44 of 59)
+# Spill (webapp 43 of 71)
 A protocol any AI agent (ChatGPT, Claude, Grok and others) follows when told to spill and given bucklerfamily.estate/spill/:
 it goes back through its own conversation with the owner since its previous spill (all history the first time) and submits, one
 sourced item at a time, each fact on the Williams family, Tŷ Mawr / Great House Farm, the Cedwyn estate (all their names) and
 BP Properties v Buckler that the master artifact/evidence catalogue does not hold. Facts only. Modelled on the hive's join contract.
 
 Address: https://bucklerfamily.estate/spill/ (the apex gateway proxies to the installed datro Worker route; the public URL remains https://bucklerfamily.estate/spill/).
+
+## Current deployed baseline
+- Reconciled to the deployed 1.6.5 Worker, including the memory-intake path, lessons endpoint and current dashboard assets.
+- This branch increments the Worker backend to 1.6.6. The public page design is preserved; only a quiet source-intake link and clearer disclosure wording are added.
+- The lessons graph is generated as a JavaScript module for Cloudflare API uploads; do not restore the older JSON module import in `worker/entry.js`.
 
 ## Parts
 - Page: index.html, spill.css, spill.js (graphs of the queue, the shared header with "44 of 59", WebMCP tools, guest book).
