@@ -7,7 +7,7 @@ let source = await readFile(new URL('../worker/index.js', import.meta.url), 'utf
 source = source
   .replace(/^import ASSETS from ['"]\.\/assets\.js['"];\s*/m, 'const ASSETS = {};\n')
   .replace(/^export default \{/m, 'globalThis.__spillWorker = {')
-  .replace(/^export\\s+/gm, '');
+  .replace(/^export\s+/gm, '');
 source += '\nglobalThis.__checkForDuplicates = checkForDuplicates;\n';
 
 const context = vm.createContext({
