@@ -63,6 +63,11 @@ jobs:
           for item in batch["items"]:
               q = item.get("fact") or item.get("title") or ""
               check = get_json(base + "/check?" + urllib.parse.urlencode({"q":q[:120]}))
+              if (not isinstance(check, dict)
+                  or check.get("catalogue_verified") is not True
+                  or check.get("spill_similarity_verified") is not True
+                  or check.get("checks_complete") is not True):
+                  raise SystemExit("Duplicate checks did not complete successfully; refusing to submit this batch.")
               catalogue = check.get("catalogue") or []
               spilled = check.get("spilled") or []
               if catalogue or spilled:

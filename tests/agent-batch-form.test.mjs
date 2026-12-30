@@ -23,7 +23,7 @@ test('agent batch handler preserves and forwards the original JSON text', () => 
   assert.match(handler, /payload\.catalogue_checked!==true/);
   assert.match(handler, /payload\.items\.length>25/);
   assert.match(handler, /bytes>32768/);
-  assert.match(handler, /fetch\(BASE\+"\/submit"[^]*body:raw/);
+  assert.match(handler, /fetch\(API\+"\/submit"[^]*body:raw/);
   assert.doesNotMatch(handler, /JSON\.stringify\(payload/);
 });
 
