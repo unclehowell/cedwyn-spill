@@ -1,7 +1,9 @@
 // Adds Spill lessons (the owner's standing corrections) in front of the existing Spill Worker.
 // Deploy with main = worker/entry.js. index.js, its database and bindings are unchanged.
 import spill from './index.js';
-import graph from '../lessons/graph.json' with { type: 'json' };
+// The lessons graph is inlined as JS by scripts/build_worker_assets.py: the upload API that
+// deploys this Worker refuses a JSON module import.
+import graph from './lessons-graph.js';
 export { SpillDB } from './index.js';
 
 const SURFACES = ['email', 'web_release', 'research', 'foi'];
