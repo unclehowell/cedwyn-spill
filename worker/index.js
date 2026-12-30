@@ -1,5 +1,5 @@
 import ASSETS from './assets.js';
-// Spill webapp backend (webapp 44 of 59, https://bucklerfamily.estate/spill/).
+// Spill webapp backend (webapp 43 of 71, https://bucklerfamily.estate/spill/).
 // Serverless: one Cloudflare Worker (cedwyn-spill) + its own SQLite database (SQLite-backed Durable Object "cedwyn-spill").
 // The page, llms.txt and protocol.json are built reproducibly from the dedicated repository root files by
 // scripts/build_worker_assets.py. This Worker answers /spill/api/* and serves the generated page assets as a fallback.
@@ -7,7 +7,7 @@ import ASSETS from './assets.js';
 // side turns new items into HubSpot tasks "[SPILL] <short title> -> <target webapp>", and the spill processor adds checked items
 // to the target webapp's database and re-releases that webapp's branch. Free plan only. - Cedwyn editors
 
-const VERSION = '1.6.4';
+const VERSION = '1.6.6';
 const SITE = 'https://bucklerfamily.estate';
 const WORKER_HOST = 'cedwyn-datro.bucklerfamily.estate';
 const DAY_CAP = 150;            // new items stored per UTC day (keeps writes under ~200/day)
@@ -153,11 +153,33 @@ function check(it) {
   return { ok: true, item: { title, fact, date, source, url, agent, conf, target: target || 'catalogue', page, conv_at, source_assessment: assessment.value } };
 }
 
+/* A public memory is not a spill: it comes from someone with no conversation with the owner, no citation and no
+   catalogue search. It is held to the one standard that can apply to it - it must be a real sentence about the
+   subject - and it is stored as unverified, never published from here. */
+export function checkMemory(it) {
+  if (!it || typeof it !== 'object') return { ok: false, error: 'each memory must be a JSON object' };
+  const fact = clip(it.fact || it.text, 1500), title = clip(it.title, 120) || clip(fact, 90);
+  const url = clip(it.source_url || it.url, 500);
+  if (fact.length < 20) return { ok: false, error: 'the memory is too short: write at least a sentence (20 characters)' };
+  if (url && !/^https?:\/\/[^\s]+$/i.test(url)) return { ok: false, error: 'the photo link must be one http(s) address' };
+  const all = [fact, title, url].join(' ');
+  if (SECRET.test(all) || LONGTOKEN.test(all.replace(/https?:\/\/\S+/g, ''))) return { ok: false, error: 'that looks like a key, token or password; never send secrets' };
+  if (NOT_CHECKED_LINES.some(r => r.test(all.replace(/https?:\/\/\S+/g, '')))) return { ok: false, error: 'it carries an email address, phone number or full postcode; please remove it' };
+  if (it.living_private_person === true) return { ok: false, error: 'memories about living private people are not taken' };
+  return { ok: true, item: {
+    title, fact, date: clip(it.date, 40) || 'undated',
+    source: clip(it.source, 600) || 'Public memory submitted through /memories/ - unverified, not independently checked',
+    url, agent: clip(it.agent, 60) || 'Public memory (/memories/)', conf: 'low',
+    target: 'unsure', page: '/memories/', conv_at: new Date().toISOString(),
+    source_assessment: normalizeSourceAssessment(null, 'Public memory (/memories/)').value
+  } };
+}
+
 export class SpillDB {
   constructor(state, env) {
     this.state = state; this.env = env; this.sql = state.storage.sql; this.rate = new Map();
     this.sql.exec(`CREATE TABLE IF NOT EXISTS items(id INTEGER PRIMARY KEY AUTOINCREMENT, h TEXT UNIQUE, hf TEXT, at TEXT, day TEXT, title TEXT, fact TEXT, date TEXT, source TEXT, url TEXT, agent TEXT, conf TEXT, target TEXT, page TEXT, status TEXT DEFAULT 'new', hubspot_id TEXT, note TEXT, release TEXT, updated TEXT)`);
-    for (const c of ['session TEXT', 'conv_at TEXT', 'source_assessment TEXT']) { try { this.sql.exec('ALTER TABLE items ADD COLUMN ' + c); } catch (_) {} }
+    for (const c of ['session TEXT', 'conv_at TEXT', 'source_assessment TEXT', 'kind TEXT']) { try { this.sql.exec('ALTER TABLE items ADD COLUMN ' + c); } catch (_) {} }
     this.sql.exec(`CREATE TABLE IF NOT EXISTS marks(agent TEXT, session TEXT, last_spill_at TEXT, last_window_to TEXT, batches INTEGER, PRIMARY KEY(agent, session))`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS guestbook(id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT, version TEXT, who TEXT, change TEXT, kind TEXT)`);
     const n = this.sql.exec(`SELECT COUNT(*) AS n FROM guestbook`).one().n;
@@ -172,8 +194,8 @@ export class SpillDB {
     if (p === '/last_spill') { const a = clip(u.searchParams.get('agent'), 60); if (!a) return json({ error: 'agent required (session optional)' }, 400); return json(this.lastSpill(a, clip(u.searchParams.get('session') || u.searchParams.get('session_id'), 120))); }
     if (p === '/status') {
       const m = /^SP-?(\d+)$/i.exec(u.searchParams.get('id') || ''); if (!m) return json({ error: 'id like SP-00012' }, 400);
-      const r = this.sql.exec(`SELECT id,at,date,target,status,release,updated FROM items WHERE id = ?`, parseInt(m[1], 10)).toArray()[0];
-      return r ? json({ id: this.sid(r.id), received: r.at, date: r.date, target: r.target, status: r.status, release: r.release || null, updated: r.updated || null }) : json({ error: 'not found' }, 404);
+      const r = this.sql.exec(`SELECT id,at,date,target,status,release,updated,kind FROM items WHERE id = ?`, parseInt(m[1], 10)).toArray()[0];
+      return r ? json({ id: this.sid(r.id), kind: r.kind || 'spill', received: r.at, date: r.date, target: r.target, status: r.status, release: r.release || null, updated: r.updated || null }) : json({ error: 'not found' }, 404);
     }
     if (p === '/similar') {
       const q = norm(u.searchParams.get('q') || ''); const words = q.split(' ').filter(w => w.length > 3).slice(0, 6);
@@ -242,6 +264,16 @@ export class SpillDB {
     if (b.catalogue_checked !== true) miss.push('catalogue_checked: true (you searched the published catalogue for every item and send only new ones)');
     return miss.length ? { ok: false, error: 'batch fields missing or invalid: ' + miss.join('; ') } : { ok: true, agent, session, wf, wt };
   }
+  /* A memory batch: the sender is a person on the site, not an agent with a conversation window. */
+  batchCheckMemory(b) {
+    const agent = clip(b.agent, 60), session = clip(b.session_id, 120), wt = clip(b.window_to, 40);
+    const ts = /^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2})?(\.\d+)?(Z|[+-]\d{2}:?\d{2})?)?$/;
+    const miss = [];
+    if (!agent) miss.push('agent');
+    if (!session) miss.push('session_id');
+    if (!ts.test(wt)) miss.push('window_to');
+    return miss.length ? { ok: false, error: 'memory fields missing or invalid: ' + miss.join('; ') } : { ok: true, agent, session, wf: 'start', wt };
+  }
   lastSpill(agent, session) {
     const rows = session ? this.sql.exec(`SELECT * FROM marks WHERE agent = ? AND session = ?`, agent, session).toArray()
                          : this.sql.exec(`SELECT * FROM marks WHERE agent = ? ORDER BY last_spill_at DESC LIMIT 20`, agent).toArray();
@@ -252,14 +284,15 @@ export class SpillDB {
   }
   async submit(items, sender, b) {
     b = b || {};
-    const bc = this.batchCheck(b);
+    const isMemory = clip(b.kind, 20).toLowerCase() === 'memory';
+    const bc = isMemory ? this.batchCheckMemory(b) : this.batchCheck(b);
     if (!bc.ok) return { stored: 0, results: [{ result: 'rejected', error: bc.error }], protocol: '/spill/protocol.json' };
     items = items.map(x => (x && typeof x === 'object' && !x.agent) ? { ...x, agent: bc.agent } : x);
     const now = Date.now(), hr = Math.floor(now / 36e5), key = sender + ':' + hr;
     if (this.rate.size > 5000) this.rate.clear();
     const out = []; let stored = 0;
     for (const raw of items.slice(0, MAX_ITEMS)) {
-      const c = check(raw);
+      const c = isMemory ? checkMemory(raw) : check(raw);
       if (!c.ok) { out.push({ result: 'rejected', error: c.error, title: clip(raw && raw.title, 80) }); continue; }
       const it = c.item, hf = norm(it.fact);
       const h = await sha(hf + '|' + norm(it.date) + '|' + norm(it.url || it.source));
@@ -268,8 +301,8 @@ export class SpillDB {
       const used = this.rate.get(key) || 0;
       if (used >= HOUR_CAP_SENDER) { out.push({ result: 'rate_limited', error: 'max ' + HOUR_CAP_SENDER + ' items per hour per sender; try next hour', title: it.title }); continue; }
       if (this.todayCount() >= DAY_CAP) { out.push({ result: 'day_full', error: 'today\'s intake is full (' + DAY_CAP + ' items); submit tomorrow (UTC)', title: it.title }); continue; }
-      this.sql.exec(`INSERT INTO items(h,hf,at,day,title,fact,date,source,url,agent,conf,target,page,status,session,conv_at,source_assessment) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?, 'new',?,?,?)`,
-        h, hf, new Date(now).toISOString(), today(), it.title, it.fact, it.date, it.source, it.url, it.agent, it.conf, it.target, it.page, bc.session, it.conv_at, JSON.stringify(it.source_assessment));
+      this.sql.exec(`INSERT INTO items(h,hf,at,day,title,fact,date,source,url,agent,conf,target,page,status,session,conv_at,source_assessment,kind) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?, 'new',?,?,?,?)`,
+        h, hf, new Date(now).toISOString(), today(), it.title, it.fact, it.date, it.source, it.url, it.agent, it.conf, it.target, it.page, bc.session, it.conv_at, JSON.stringify(it.source_assessment), isMemory ? 'memory' : 'spill');
       const id = this.sql.exec(`SELECT last_insert_rowid() AS id`).one().id;
       this.rate.set(key, used + 1); stored++;
       out.push({ result: 'stored', id: this.sid(id), title: it.title, target: it.target, next: 'stored; becomes the HubSpot task "[SPILL] ' + it.title.slice(0, 90) + ' -> ' + it.target + '"; status: /spill/api/status?id=' + this.sid(id) });
@@ -395,7 +428,7 @@ const TOOLS = [
   { name: 'spill_get_last_spill', description: 'Where to start: your previous spill time and window end for this agent and session (first spill: go through all history). Call this first.', inputSchema: { type: 'object', properties: { agent: { type: 'string' }, session_id: { type: 'string' } }, required: ['agent'] } },
   { name: 'get_last_spill', description: 'Alias of spill_get_last_spill.', inputSchema: { type: 'object', properties: { agent: { type: 'string' }, session_id: { type: 'string' } }, required: ['agent'] } },
   { name: 'spill_check_published', description: 'Search the published evidence catalogue and earlier Spill items before submission. Require checks_complete=true; stop if either source lookup fails, and review returned candidates.', inputSchema: { type: 'object', properties: { q: { type: 'string', description: 'a few words: names, place, year, record type' } }, required: ['q'] } },
-  { name: 'spill_submit', description: 'Submit up to 25 original facts from your own conversation with the owner (window_from..window_to) that the evidence catalogue does not hold: Williams family, Tŷ Mawr / Great House Farm, the Cedwyn estate, BP Properties v Buckler. Facts only; each with a source or citation, its date and the conversation timestamp.', inputSchema: { type: 'object', properties: { agent: { type: 'string' }, session_id: { type: 'string' }, window_from: { type: 'string', description: 'ISO timestamp from spill_get_last_spill, or "start"' }, window_to: { type: 'string', description: 'ISO timestamp of the latest message you went through' }, catalogue_checked: { type: 'boolean', description: 'true: you searched the catalogue for every item' }, items: { type: 'array', maxItems: 25, items: ITEM } }, required: ['agent', 'session_id', 'window_from', 'window_to', 'catalogue_checked', 'items'] } },
+  { name: 'spill_submit', description: 'Submit up to 25 original facts from your own conversation with the owner (window_from..window_to) that the evidence catalogue does not hold: Williams family, Tŷ Mawr / Great House Farm, the Cedwyn estate, BP Properties v Buckler. Facts only; each with a source or citation, its date and the conversation timestamp.', inputSchema: { type: 'object', properties: { agent: { type: 'string' }, session_id: { type: 'string' }, window_from: { type: 'string', description: 'ISO timestamp from spill_get_last_spill, or "start"' }, window_to: { type: 'string', description: 'ISO timestamp of the latest message you went through' }, catalogue_checked: { type: 'boolean', description: 'true: you searched the catalogue for every item' }, kind: { type: 'string', enum: ['spill', 'memory'], description: 'leave unset for a spill; "memory" is the public /memories/ path, which needs no citation or conversation window' }, items: { type: 'array', maxItems: 25, items: ITEM } }, required: ['agent', 'session_id', 'window_from', 'window_to', 'catalogue_checked', 'items'] } },
   { name: 'spill_status', description: 'Status of a submitted item (new, queued, accepted, declined, released, duplicate).', inputSchema: { type: 'object', properties: { id: { type: 'string', description: 'SP-00012' } }, required: ['id'] } },
   { name: 'spill_stats', description: 'Counts of spilled items by status, target, confidence, day and decade.', inputSchema: { type: 'object', properties: {} } },
   { name: 'spill_guestbook_read', description: 'The agent guest book: changes made to this webapp.', inputSchema: { type: 'object', properties: {} } },
@@ -406,7 +439,7 @@ async function runTool(env, req, name, a) {
   if (name === 'spill_protocol') return JSON.parse(ASSETS['protocol.json'].body);
   if (name === 'spill_check_published') return await checkForDuplicates(a.q, env);
   if (name === 'spill_get_last_spill' || name === 'get_last_spill') return await (await doFetch(env, '/last_spill?agent=' + encodeURIComponent(a.agent || '') + '&session=' + encodeURIComponent(a.session_id || ''))).json();
-  if (name === 'spill_submit') return await (await doFetch(env, '/submit', { method: 'POST', body: JSON.stringify({ items: Array.isArray(a.items) ? a.items : [], batch: { agent: a.agent, session_id: a.session_id, window_from: a.window_from, window_to: a.window_to, catalogue_checked: a.catalogue_checked }, sender: await senderOf(req, env) }) })).json();
+  if (name === 'spill_submit') return await (await doFetch(env, '/submit', { method: 'POST', body: JSON.stringify({ items: Array.isArray(a.items) ? a.items : [], batch: { agent: a.agent, session_id: a.session_id, window_from: a.window_from, window_to: a.window_to, catalogue_checked: a.catalogue_checked, kind: a.kind }, sender: await senderOf(req, env) }) })).json();
   if (name === 'spill_status') return await (await doFetch(env, '/status?id=' + encodeURIComponent(a.id || ''))).json();
   if (name === 'spill_stats') return await (await doFetch(env, '/stats')).json();
   if (name === 'spill_guestbook_read') return await (await doFetch(env, '/guestbook')).json();
@@ -452,7 +485,7 @@ export default {
         const t = await req.text(); if (t.length > MAX_BODY) return json({ error: 'request too large (32 KB max); send fewer items' }, 413);
         let b; try { b = JSON.parse(t); } catch (_) { return json({ error: 'send JSON' }, 400); }
         const items = Array.isArray(b) ? b : Array.isArray(b.items) ? b.items : [b];
-        const batch = Array.isArray(b) ? {} : { agent: b.agent, session_id: b.session_id, window_from: b.window_from, window_to: b.window_to, catalogue_checked: b.catalogue_checked };
+        const batch = Array.isArray(b) ? {} : { agent: b.agent, session_id: b.session_id, window_from: b.window_from, window_to: b.window_to, catalogue_checked: b.catalogue_checked, kind: b.kind };
         const d = await doFetch(env, '/submit', { method: 'POST', body: JSON.stringify({ items, batch, sender: await senderOf(req, env) }) });
         return json(await d.json(), d.status);
       }
