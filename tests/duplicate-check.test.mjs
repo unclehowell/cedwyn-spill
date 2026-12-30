@@ -6,9 +6,8 @@ import { readFile } from 'node:fs/promises';
 let source = await readFile(new URL('../worker/index.js', import.meta.url), 'utf8');
 source = source
   .replace(/^import ASSETS from ['"]\.\/assets\.js['"];\s*/m, 'const ASSETS = {};\n')
-  .replace(/^export async function checkForDuplicates/m, 'async function checkForDuplicates')
-  .replace(/^export class SpillDB/m, 'class SpillDB')
-  .replace(/^export default \{/m, 'globalThis.__spillWorker = {');
+  .replace(/^export default \{/m, 'globalThis.__spillWorker = {')
+  .replace(/^export\\s+/gm, '');
 source += '\nglobalThis.__checkForDuplicates = checkForDuplicates;\n';
 
 const context = vm.createContext({
