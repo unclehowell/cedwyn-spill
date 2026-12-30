@@ -66,7 +66,7 @@ test('duplicate check verifies both sources and reports an empty candidate set',
   assert.equal(result.checks_complete, true);
   assert.equal(result.candidate_review_required, false);
   assert.equal(result.catalogue_total, 0);
-  assert.deepEqual(result.spilled, []);
+  assert.equal(result.spilled.length, 0);
   assert.equal(env.calls.catalogue, 1);
   assert.equal(env.calls.spill, 1);
 });
