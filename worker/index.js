@@ -37,7 +37,7 @@ export function createMemoryQuotaCounter(dayCount, senderCount) {
     reserve() {
       if (day >= MEMORY_DAY_CAP) return {
         result: 'public_day_full',
-        error: 'the memory form takes two a day and today\\'s are already in; please come back tomorrow'
+        error: 'the memory form takes two a day and today\'s are already in; please come back tomorrow'
       };
       if (sender >= MEMORY_IP_DAY_CAP) return {
         result: 'public_ip_full',
