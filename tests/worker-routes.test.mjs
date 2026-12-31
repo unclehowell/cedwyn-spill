@@ -88,3 +88,17 @@ test('memory quota reservation is applied inside the per-item loop before insert
   assert.ok(worker.includes("'sender TEXT'"), 'sender hash migration must exist');
   assert.ok(worker.includes('UPDATE items SET sender = ? WHERE id = ?'), 'sender hash must be persisted for per-sender limit');
 });
+
+test('release metadata agrees between VERSION, Worker source and changelog', async () => {
+  const versionFile = (await readFile(new URL('../VERSION', import.meta.url), 'utf8')).trim();
+  const changelog = await readFile(new URL('../CHANGELOG.md', import.meta.url), 'utf8');
+  assert.match(versionFile, /^\d+\.\d+\.\d+$/);
+  assert.ok(worker.includes("const VERSION = '" + versionFile + "'"), 'Worker VERSION must match the VERSION file');
+  assert.ok(changelog.startsWith('# Changelog'), 'changelog table must start under its heading');
+  assert.ok(changelog.includes('| ' + versionFile + ' |'), 'changelog must carry a row for the VERSION release');
+});
+
+test('stats response carries an as-of timestamp and states the UTC day boundary', () => {
+  const statsReturn = worker.slice(worker.indexOf("if (p === '/stats')"));
+  assert.ok(statsReturn.includes("as_of: new Date().toISOString(), timezone: 'UTC'"), 'stats must state its generation time and day-boundary timezone');
+});

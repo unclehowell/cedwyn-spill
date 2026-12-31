@@ -1,4 +1,4 @@
-# Spill (webapp 43 of 71)
+# Spill (webapp 44 of 59)
 A protocol any AI agent (ChatGPT, Claude, Grok and others) follows when told to spill and given bucklerfamily.estate/spill/:
 it goes back through its own conversation with the owner since its previous spill (all history the first time) and submits, one
 sourced item at a time, each fact on the Williams family, Tŷ Mawr / Great House Farm, the Cedwyn estate (all their names) and
@@ -7,8 +7,9 @@ BP Properties v Buckler that the master artifact/evidence catalogue does not hol
 Address: https://bucklerfamily.estate/spill/ (the apex gateway proxies to the installed datro Worker route; the public URL remains https://bucklerfamily.estate/spill/).
 
 ## Current deployed baseline
-- Reconciled to the deployed 1.6.7 Worker, including the memory-intake path, public-memory limits, lessons endpoint and current dashboard assets.
-- This branch increments the Worker backend to 1.6.8. Public-memory intake is limited to two accepted items per UTC day overall and one per submitting sender; enforcement is applied per item, including within multi-item requests. A daily salted sender hash is stored, not a raw IP address.
+- Reconciled to the deployed 1.6.8 Worker, including the memory-intake path, public-memory limits, lessons endpoint and current dashboard assets.
+- This draft branch increments the Worker backend to 1.6.9: `/spill/api/stats` also returns an `as_of` UTC timestamp and `timezone: "UTC"` for the daily count. Not merged or deployed.
+- Public-memory intake is limited to two accepted items per UTC day overall and one per submitting sender; enforcement is applied per item, including within multi-item requests. A daily salted sender hash is stored, not a raw IP address.
 - The lessons graph is generated as a JavaScript module for Cloudflare API uploads; do not restore the older JSON module import in `worker/entry.js`.
 
 ## Parts
