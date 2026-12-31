@@ -1,5 +1,5 @@
 import ASSETS from './assets.js';
-// Spill webapp backend (webapp 43 of 71, https://bucklerfamily.estate/spill/).
+// Spill webapp backend (webapp 44 of 59, https://bucklerfamily.estate/spill/).
 // Serverless: one Cloudflare Worker (cedwyn-spill) + its own SQLite database (SQLite-backed Durable Object "cedwyn-spill").
 // The page, llms.txt and protocol.json are built reproducibly from the dedicated repository root files by
 // scripts/build_worker_assets.py. This Worker answers /spill/api/* and serves the generated page assets as a fallback.
@@ -7,7 +7,7 @@ import ASSETS from './assets.js';
 // side turns new items into HubSpot tasks "[SPILL] <short title> -> <target webapp>", and the spill processor adds checked items
 // to the target webapp's database and re-releases that webapp's branch. Free plan only. - Cedwyn editors
 
-const VERSION = '1.6.8';
+const VERSION = '1.6.9';
 const SITE = 'https://bucklerfamily.estate';
 const WORKER_HOST = 'cedwyn-datro.bucklerfamily.estate';
 const DAY_CAP = 150;            // new items stored per UTC day (keeps writes under ~200/day)
@@ -233,7 +233,7 @@ export class SpillDB {
       const days = this.sql.exec(`SELECT day, COUNT(*) AS n FROM items WHERE day >= ? GROUP BY day ORDER BY day`, new Date(Date.now() - 29 * 864e5).toISOString().slice(0, 10)).toArray();
       const decades = this.sql.exec(`SELECT substr(replace(replace(lower(date),'c. ',''),'c.',''),1,3) AS d, COUNT(*) AS n FROM items WHERE date <> 'undated' GROUP BY d ORDER BY d`).toArray().map(r => ({ decade: r.d + '0s', n: r.n }));
       const total = this.sql.exec(`SELECT COUNT(*) AS n FROM items`).one().n;
-      return json({ webapp: 'spill', version: VERSION, total, by_status: by('status'), by_target: by('target'), by_confidence: by('conf'), per_day_30: days, by_decade: decades, today_stored: this.todayCount(), day_cap: DAY_CAP });
+      return json({ webapp: 'spill', version: VERSION, as_of: new Date().toISOString(), timezone: 'UTC', total, by_status: by('status'), by_target: by('target'), by_confidence: by('conf'), per_day_30: days, by_decade: decades, today_stored: this.todayCount(), day_cap: DAY_CAP });
     }
     if (p === '/guestbook' && req.method === 'GET') return json({ webapp: 'spill', rows: this.sql.exec(`SELECT at,version,who,change,kind FROM guestbook ORDER BY id DESC LIMIT 100`).toArray() });
     if (p === '/guestbook' && req.method === 'POST') {
