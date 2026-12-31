@@ -7,10 +7,12 @@ import ASSETS from './assets.js';
 // side turns new items into HubSpot tasks "[SPILL] <short title> -> <target webapp>", and the spill processor adds checked items
 // to the target webapp's database and re-releases that webapp's branch. Free plan only. - Cedwyn editors
 
-const VERSION = '1.6.6';
+const VERSION = '1.6.8';
 const SITE = 'https://bucklerfamily.estate';
 const WORKER_HOST = 'cedwyn-datro.bucklerfamily.estate';
 const DAY_CAP = 150;            // new items stored per UTC day (keeps writes under ~200/day)
+const MEMORY_DAY_CAP = 2;
+const MEMORY_IP_DAY_CAP = 1;
 const HOUR_CAP_SENDER = 30;     // items per sender per hour (in-memory, no writes)
 const MAX_BODY = 32768;         // bytes per request
 const MAX_ITEMS = 25;           // items per request
@@ -26,6 +28,28 @@ const norm = s => String(s || '').toLowerCase().normalize('NFKD').replace(/[\u03
 async function sha(s) { const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)); return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, '0')).join(''); }
 const clip = (s, n) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim().slice(0, n);
 const today = () => new Date().toISOString().slice(0, 10);
+
+/* Reserve a public-memory slot per accepted item, not once per request. */
+export function createMemoryQuotaCounter(dayCount, senderCount) {
+  let day = Math.max(0, Number.isSafeInteger(dayCount) ? dayCount : 0);
+  let sender = Math.max(0, Number.isSafeInteger(senderCount) ? senderCount : 0);
+  return {
+    reserve() {
+      if (day >= MEMORY_DAY_CAP) return {
+        result: 'public_day_full',
+        error: 'the memory form takes two a day and today\\'s are already in; please come back tomorrow'
+      };
+      if (sender >= MEMORY_IP_DAY_CAP) return {
+        result: 'public_ip_full',
+        error: 'you have already sent a memory today; the form takes one a day from each person'
+      };
+      day += 1;
+      sender += 1;
+      return null;
+    }
+  };
+}
+
 
 const ASSESSMENT_RELATIONSHIPS = ['first_hand_contemporaneous','official_record_of_its_own_action','first_hand_retrospective_testimony','second_hand_account','secondary_narrative','tertiary_summary_or_catalogue_description','research_inference','unknown'];
 const ASSESSMENT_KINDS = ['official_record','private_record','oral_testimony','press','diary_or_journal','secondary_book_or_article','institutional_catalogue','web_transcription','image_or_photograph','research_note','other','unknown'];
@@ -179,7 +203,7 @@ export class SpillDB {
   constructor(state, env) {
     this.state = state; this.env = env; this.sql = state.storage.sql; this.rate = new Map();
     this.sql.exec(`CREATE TABLE IF NOT EXISTS items(id INTEGER PRIMARY KEY AUTOINCREMENT, h TEXT UNIQUE, hf TEXT, at TEXT, day TEXT, title TEXT, fact TEXT, date TEXT, source TEXT, url TEXT, agent TEXT, conf TEXT, target TEXT, page TEXT, status TEXT DEFAULT 'new', hubspot_id TEXT, note TEXT, release TEXT, updated TEXT)`);
-    for (const c of ['session TEXT', 'conv_at TEXT', 'source_assessment TEXT', 'kind TEXT']) { try { this.sql.exec('ALTER TABLE items ADD COLUMN ' + c); } catch (_) {} }
+    for (const c of ['session TEXT', 'conv_at TEXT', 'source_assessment TEXT', 'kind TEXT', 'sender TEXT']) { try { this.sql.exec('ALTER TABLE items ADD COLUMN ' + c); } catch (_) {} }
     this.sql.exec(`CREATE TABLE IF NOT EXISTS marks(agent TEXT, session TEXT, last_spill_at TEXT, last_window_to TEXT, batches INTEGER, PRIMARY KEY(agent, session))`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS guestbook(id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT, version TEXT, who TEXT, change TEXT, kind TEXT)`);
     const n = this.sql.exec(`SELECT COUNT(*) AS n FROM guestbook`).one().n;
@@ -288,6 +312,10 @@ export class SpillDB {
     const bc = isMemory ? this.batchCheckMemory(b) : this.batchCheck(b);
     if (!bc.ok) return { stored: 0, results: [{ result: 'rejected', error: bc.error }], protocol: '/spill/protocol.json' };
     items = items.map(x => (x && typeof x === 'object' && !x.agent) ? { ...x, agent: bc.agent } : x);
+    const memoryQuota = isMemory ? createMemoryQuotaCounter(
+      this.sql.exec(`SELECT COUNT(*) AS n FROM items WHERE kind = 'memory' AND day = ?`, today()).one().n,
+      this.sql.exec(`SELECT COUNT(*) AS n FROM items WHERE kind = 'memory' AND day = ? AND sender = ?`, today(), sender).one().n
+    ) : null;
     const now = Date.now(), hr = Math.floor(now / 36e5), key = sender + ':' + hr;
     if (this.rate.size > 5000) this.rate.clear();
     const out = []; let stored = 0;
@@ -301,9 +329,14 @@ export class SpillDB {
       const used = this.rate.get(key) || 0;
       if (used >= HOUR_CAP_SENDER) { out.push({ result: 'rate_limited', error: 'max ' + HOUR_CAP_SENDER + ' items per hour per sender; try next hour', title: it.title }); continue; }
       if (this.todayCount() >= DAY_CAP) { out.push({ result: 'day_full', error: 'today\'s intake is full (' + DAY_CAP + ' items); submit tomorrow (UTC)', title: it.title }); continue; }
+      if (memoryQuota) {
+        const limit = memoryQuota.reserve();
+        if (limit) { out.push({ ...limit, title: it.title }); continue; }
+      }
       this.sql.exec(`INSERT INTO items(h,hf,at,day,title,fact,date,source,url,agent,conf,target,page,status,session,conv_at,source_assessment,kind) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?, 'new',?,?,?,?)`,
         h, hf, new Date(now).toISOString(), today(), it.title, it.fact, it.date, it.source, it.url, it.agent, it.conf, it.target, it.page, bc.session, it.conv_at, JSON.stringify(it.source_assessment), isMemory ? 'memory' : 'spill');
       const id = this.sql.exec(`SELECT last_insert_rowid() AS id`).one().id;
+      if (isMemory) this.sql.exec(`UPDATE items SET sender = ? WHERE id = ?`, sender, id);
       this.rate.set(key, used + 1); stored++;
       out.push({ result: 'stored', id: this.sid(id), title: it.title, target: it.target, next: 'stored; becomes the HubSpot task "[SPILL] ' + it.title.slice(0, 90) + ' -> ' + it.target + '"; status: /spill/api/status?id=' + this.sid(id) });
     }
