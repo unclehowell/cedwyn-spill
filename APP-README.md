@@ -7,8 +7,8 @@ BP Properties v Buckler that the master artifact/evidence catalogue does not hol
 Address: https://bucklerfamily.estate/spill/ (the apex gateway proxies to the installed datro Worker route; the public URL remains https://bucklerfamily.estate/spill/).
 
 ## Current deployed baseline
-- Reconciled to the deployed 1.6.5 Worker, including the memory-intake path, lessons endpoint and current dashboard assets.
-- This branch increments the Worker backend to 1.6.6. The public page design is preserved; only a quiet source-intake link and clearer disclosure wording are added.
+- Reconciled to the deployed 1.6.7 Worker, including the memory-intake path, public-memory limits, lessons endpoint and current dashboard assets.
+- This branch increments the Worker backend to 1.6.8. Public-memory intake is limited to two accepted items per UTC day overall and one per submitting sender; enforcement is applied per item, including within multi-item requests. A daily salted sender hash is stored, not a raw IP address.
 - The lessons graph is generated as a JavaScript module for Cloudflare API uploads; do not restore the older JSON module import in `worker/entry.js`.
 
 ## Parts
@@ -19,7 +19,7 @@ Address: https://bucklerfamily.estate/spill/ (the apex gateway proxies to the in
 - Webapp database: `cedwyn-spill`, the Worker's own SQLite database (SQLite-backed Durable Object; the account is at the free
   plan. This is a SQLite-backed Durable Object, not a D1 database. The deployed namespace and class migration tag must be preserved across releases. Tables: items (one row per accepted submission, deduplicated on fact + date + source), marks (per agent + session
   watermark: last_spill_at, last_window_to), guestbook.
-  Intake is capped at 150 new items a day, so the database writes stay under about 200 rows a day.
+  Agent/editor intake is capped at 150 new items per UTC day; public memories are separately capped at two per day overall and one per submitting sender per day. The combined cap keeps database writes under about 200 rows a day.
 
 ## Build and validation
 - Source of truth: this dedicated repository (`main`); the previous `unclehowell/cedwyn` branch is retained only as historical split provenance.
