@@ -8,7 +8,7 @@ Address: https://bucklerfamily.estate/spill/ (the apex gateway proxies to the in
 
 ## Current deployed baseline
 - Reconciled to the deployed 1.6.8 Worker, including the memory-intake path, public-memory limits, lessons endpoint and current dashboard assets.
-- This draft branch increments the Worker backend to 1.6.9: `/spill/api/stats` also returns an `as_of` UTC timestamp and `timezone: "UTC"` for the daily count. Not merged or deployed.
+- This draft branch increments the Worker backend to 1.6.9: `/spill/api/stats` also returns an `as_of` UTC timestamp and `timezone: "UTC"` for the daily count; bundled page assets match `1.6.9` and slot `44 of 59`; the funnel uses live stats counts when the queue store is absent. Not merged or deployed.
 - Public-memory intake is limited to two accepted items per UTC day overall and one per submitting sender; enforcement is applied per item, including within multi-item requests. A daily salted sender hash is stored, not a raw IP address.
 - The lessons graph is generated as a JavaScript module for Cloudflare API uploads; do not restore the older JSON module import in `worker/entry.js`.
 

@@ -35,9 +35,11 @@ test('public page assets use the apex origin and release version', () => {
   const raw = assets.slice(assets.indexOf(marker) + marker.length).trim().replace(/;$/, '');
   const parsed = JSON.parse(raw);
   const protocol = JSON.parse(parsed['protocol.json'].body);
-  assert.equal(protocol.version, '1.3.1');
+  assert.equal(protocol.version, '1.6.9');
+  assert.equal(protocol.slot, '44 of 59');
   assert.equal(protocol.page, 'https://bucklerfamily.estate/spill/');
-  assert.ok(parsed['llms.txt'].body.includes('https://bucklerfamily.estate/spill/protocol.json'));
+  assert.ok(parsed['llms.txt'].body.includes('webapp 44 of 59 · v1.6.9'));
+  assert.ok(parsed['index.html'].body.includes('Spill · webapp 44 of 59 · v<span id="sp-ver">1.6.9</span>'));
   assert.ok(parsed['index.html'].body.includes('id="source-form"'), 'manual source form must be bundled');
   assert.ok(protocol.item.fields.source_assessment, 'protocol must define source assessment');
   assert.ok(parsed['spill.js'].body.includes('source_assessment'), 'form must submit source assessment');
@@ -101,4 +103,11 @@ test('release metadata agrees between VERSION, Worker source and changelog', asy
 test('stats response carries an as-of timestamp and states the UTC day boundary', () => {
   const statsReturn = worker.slice(worker.indexOf("if (p === '/stats')"));
   assert.ok(statsReturn.includes("as_of: new Date().toISOString(), timezone: 'UTC'"), 'stats must state its generation time and day-boundary timezone');
+});
+
+test('funnel stages fall back to live stats counts when the queue store is absent', async () => {
+  const spill = (await readFile(new URL('../spill.js', import.meta.url), 'utf8'));
+  assert.ok(spill.includes('hasRows?sp.length:total'));
+  assert.ok(spill.includes('):waiting;'), 'waiting stage must use by_status counts without a store');
+  assert.ok(spill.includes('):(st.released||0);'), 'released stage must use by_status counts without a store');
 });
