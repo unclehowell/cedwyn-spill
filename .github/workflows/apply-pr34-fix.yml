@@ -1,0 +1,80 @@
+name: apply-pr34-fix
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+permissions:
+  contents: write
+jobs:
+  apply:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'freebuff/spill-audit-2026-12-31'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.ref }}
+          fetch-depth: 0
+      - name: Apply Spill asset and funnel fix
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          def rep(path, old, new):
+              p = Path(path)
+              s = p.read_text(encoding='utf-8')
+              if old not in s:
+                  raise SystemExit(f'missing replacement text in {path}')
+              p.write_text(s.replace(old, new, 1), encoding='utf-8', newline='\n')
+
+          if 'Spill · webapp 44 of 59' in Path('index.html').read_text(encoding='utf-8'):
+              print('already applied')
+              raise SystemExit(0)
+
+          rep('APP-README.md',
+              '- This draft branch increments the Worker backend to 1.6.9: `/spill/api/stats` also returns an `as_of` UTC timestamp and `timezone: "UTC"` for the daily count. Not merged or deployed.',
+              '- This draft branch increments the Worker backend to 1.6.9: `/spill/api/stats` also returns an `as_of` UTC timestamp and `timezone: "UTC"` for the daily count; bundled page assets match `1.6.9` and slot `44 of 59`; the funnel uses live stats counts when the queue store is absent. Not merged or deployed.')
+          rep('CHANGELOG.md',
+              '| 1.6.9 | 31 Dec 2026 | Source-only draft: add an `as_of` UTC timestamp and stated `UTC` timezone to `/spill/api/stats`; align `VERSION` with the Worker release line; repair this changelog table and the source navigation slot (44 of 59). Not merged or deployed. |',
+              '| 1.6.9 | 1 Jan 2027 | Draft: add an `as_of` UTC timestamp and stated `UTC` timezone to `/spill/api/stats`; align `VERSION`, `protocol.json`, `llms.txt`, `index.html`, `spill.js` and bundled Worker assets to `1.6.9` and slot `44 of 59`; fall back to live stats counts in the funnel when the queue store is absent; repair the changelog table. Not merged or deployed. |')
+          rep('index.html',
+              'Spill · webapp 43 of 71 · v<span id="sp-ver">1.6.4</span>',
+              'Spill · webapp 44 of 59 · v<span id="sp-ver">1.6.9</span>')
+          rep('llms.txt',
+              '# Spill — Cedwyn (webapp 43 of 71 · v1.3.1)',
+              '# Spill — Cedwyn (webapp 44 of 59 · v1.6.9)')
+          rep('protocol.json',
+              ' "version": "1.3.1",\n "updated": "2026-12-30",',
+              ' "version": "1.6.9",\n "updated": "2027-01-01",')
+          rep('protocol.json', ' "slot": "43 of 71",', ' "slot": "44 of 59",')
+
+          rep('spill.js',
+              '/* Spill webapp 43 of 71 · v1.6.6 · the funnel, and every row\'s own record. - Cedwyn editors */',
+              '/* Spill webapp 44 of 59 · v1.6.9 · the funnel, and every row\'s own record. - Cedwyn editors */')
+          rep('spill.js',
+              '/* Header: "43 of 71" in the header\'s own numbering slot',
+              '/* Header: "44 of 59" in the header\'s own numbering slot')
+          rep('spill.js',
+              'var d=document,SLOT="43",OF="71",WORD={en:"of",cy:"o",es:"de"};',
+              'var d=document,SLOT="44",OF="59",WORD={en:"of",cy:"o",es:"de"};')
+          rep('spill.js', 'var d=document,V="1.6.4";', 'var d=document,V="1.6.9";')
+          rep('spill.js', 'var sp=(spj&&spj.items)||[];', 'var sp=(spj&&spj.items)||[],hasRows=sp.length>0;')
+          rep('spill.js', 'var nAll=sp.length||total;', 'var nAll=hasRows?sp.length:total;')
+          rep('spill.js', 'var nWait=cnt(function(i){return i.status==="new"||i.status==="queued";});', 'var nWait=hasRows?cnt(function(i){return i.status==="new"||i.status==="queued";}):waiting;')
+          rep('spill.js', 'var nAcc=cnt(function(i){return i.status==="accepted";});', 'var nAcc=hasRows?cnt(function(i){return i.status==="accepted";}):(st.accepted||0);')
+          rep('spill.js', 'var nRel=cnt(function(i){return i.status==="released";});', 'var nRel=hasRows?cnt(function(i){return i.status==="released";}):(st.released||0);')
+          rep('spill.js', 'var nDec=cnt(function(i){return i.status==="declined";});', 'var nDec=hasRows?cnt(function(i){return i.status==="declined";}):(st.declined||0);')
+          rep('spill.js', 'var nDup=cnt(function(i){return i.status==="duplicate";});', 'var nDup=hasRows?cnt(function(i){return i.status==="duplicate";}):(st.duplicate||0);')
+          rep('spill.js', 'var nFiled=sp.filter(function(i){return i.status==="released"&&i.release;}).length;', 'var nFiled=hasRows?sp.filter(function(i){return i.status==="released"&&i.release;}).length:nRel;')
+          rep('spill.js', 'note:(nRel-nFiled)+" of these carry no catalogue record in the store.",', 'note:hasRows?(nRel-nFiled)+" of these carry no catalogue record in the store.":"Count from the live stats endpoint; item rows stay locked without the queue store.",')
+
+          rep('tests/worker-routes.test.mjs', "assert.equal(protocol.version, '1.3.1');", "assert.equal(protocol.version, '1.6.9');\n  assert.equal(protocol.slot, '44 of 59');")
+          rep('tests/worker-routes.test.mjs', "assert.ok(parsed['llms.txt'].body.includes('https://bucklerfamily.estate/spill/protocol.json'));", "assert.ok(parsed['llms.txt'].body.includes('webapp 44 of 59 · v1.6.9'));\n  assert.ok(parsed['index.html'].body.includes('Spill · webapp 44 of 59 · v<span id=\"sp-ver\">1.6.9</span>'));")
+          rep('tests/worker-routes.test.mjs', "  assert.ok(statsReturn.includes(\"as_of: new Date().toISOString(), timezone: 'UTC'\"), 'stats must state its generation time and day-boundary timezone');\n});", "  assert.ok(statsReturn.includes(\"as_of: new Date().toISOString(), timezone: 'UTC'\"), 'stats must state its generation time and day-boundary timezone');\n});\n\ntest('funnel stages fall back to live stats counts when the queue store is absent', async () => {\n  const spill = (await readFile(new URL('../spill.js', import.meta.url), 'utf8'));\n  assert.ok(spill.includes('hasRows?sp.length:total'));\n  assert.ok(spill.includes('):waiting;'), 'waiting stage must use by_status counts without a store');\n  assert.ok(spill.includes('):(st.released||0);'), 'released stage must use by_status counts without a store');\n});")
+          PY
+          python3 scripts/build_worker_assets.py
+          if git diff --quiet -- worker/assets.js; then echo 'No asset changes'; exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add APP-README.md CHANGELOG.md index.html llms.txt protocol.json spill.js tests/worker-routes.test.mjs worker/assets.js
+          git commit -m 'Sync Spill 1.6.9 page assets and fix funnel fallback'
+          git push
