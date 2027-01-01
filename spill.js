@@ -1,8 +1,8 @@
-/* Spill webapp 43 of 71 · v1.6.6 · the funnel, and every row's own record. - Cedwyn editors */
-/* Header: "43 of 71" in the header's own numbering slot (.ghf-v2-name small) until the area registry gives
+/* Spill webapp 44 of 59 · v1.6.9 · the funnel, and every row's own record. - Cedwyn editors */
+/* Header: "44 of 59" in the header's own numbering slot (.ghf-v2-name small) until the area registry gives
    the slot; the header's third row stays hidden except for the shared Garden banner (same rule as Tithe H3). */
 (function(){
-var d=document,SLOT="43",OF="71",WORD={en:"of",cy:"o",es:"de"};
+var d=document,SLOT="44",OF="59",WORD={en:"of",cy:"o",es:"de"};
 function lg(){var l=(d.documentElement.getAttribute("lang")||"en").slice(0,2).toLowerCase();return WORD[l]?l:"en";}
 function num(){var n=d.querySelector(".ghf-v2-chain .ghf-v2-name");if(!n)return false;
  var s=n.querySelector("small");
@@ -27,7 +27,7 @@ d.addEventListener("ghf-lang-change",function(){setTimeout(both,0);});
 /* The dashboard. Every gauge, bar, column and row opens the records behind its number. */
 (function(){
 "use strict";
-var d=document,V="1.6.4";
+var d=document,V="1.6.9";
 var STORE={spill:"data/spill.json",central:"data/central.json",kf:"data/kissed-frogs.json"};
 var API={stats:"/spill/api/stats",guestbook:"/spill/api/guestbook",submit:"/spill/api/submit",mcp:"/spill/api/mcp"};
 function $(i){return d.getElementById(i);}
@@ -358,15 +358,15 @@ function build(){
   var g=[];
   function add(key,def){OPENS[key]=def;return key;}
   /* the funnel counts come from the store's own rows, so the stages always reconcile with the lists */
-  var sp=(spj&&spj.items)||[];
+  var sp=(spj&&spj.items)||[],hasRows=sp.length>0;
   function cnt(f){return sp.filter(f).length;}
-  var nAll=sp.length||total;
-  var nWait=cnt(function(i){return i.status==="new"||i.status==="queued";});
-  var nAcc=cnt(function(i){return i.status==="accepted";});
-  var nRel=cnt(function(i){return i.status==="released";});
-  var nDec=cnt(function(i){return i.status==="declined";});
-  var nDup=cnt(function(i){return i.status==="duplicate";});
-  var nFiled=sp.filter(function(i){return i.status==="released"&&i.release;}).length;
+  var nAll=hasRows?sp.length:total;
+  var nWait=hasRows?cnt(function(i){return i.status==="new"||i.status==="queued";}):waiting;
+  var nAcc=hasRows?cnt(function(i){return i.status==="accepted";}):(st.accepted||0);
+  var nRel=hasRows?cnt(function(i){return i.status==="released";}):(st.released||0);
+  var nDec=hasRows?cnt(function(i){return i.status==="declined";}):(st.declined||0);
+  var nDup=hasRows?cnt(function(i){return i.status==="duplicate";}):(st.duplicate||0);
+  var nFiled=hasRows?sp.filter(function(i){return i.status==="released"&&i.release;}).length:nRel;
   /* stages nest, so the funnel always narrows: spilled > waiting > screened > filed.
      screened = everything that has left the queue, and the outcomes below it add up to exactly that. */
   var nScreened=nAll-nWait;
@@ -374,7 +374,7 @@ function build(){
    {key:add("sp-total",{title:"Items spilled",count:nAll,store:"spill",rows:function(){return spillRows();}}),label:"spilled",n:nAll},
    {key:add("sp-wait",{title:"Waiting to be checked and catalogued",count:nWait,store:"spill",rows:function(){return spillRows(function(i){return i.status==="new"||i.status==="queued";});}}),label:"waiting",n:nWait},
    {key:add("sp-screened",{title:"Screened: out of the queue",count:nScreened,store:"spill",note:"Accepted, filed, declined and duplicate together: "+num(nScreened)+" of "+num(nAll)+".",rows:function(){return spillRows(function(i){return i.status!=="new"&&i.status!=="queued";});}}),label:"screened",n:nScreened},
-   {key:add("sp-filed",{title:"Filed in the catalogue from Spill",count:nRel,store:"spill",note:(nRel-nFiled)+" of these carry no catalogue record in the store.",rows:function(){return filedRows();}}),label:"filed",n:nRel}
+   {key:add("sp-filed",{title:"Filed in the catalogue from Spill",count:nRel,store:"spill",note:hasRows?(nRel-nFiled)+" of these carry no catalogue record in the store.":"Count from the live stats endpoint; item rows stay locked without the queue store.",rows:function(){return filedRows();}}),label:"filed",n:nRel}
   ];
   if(!s){$("d-gauges").innerHTML="";}
   else{$("d-gauges").innerHTML=funnel(fun);}

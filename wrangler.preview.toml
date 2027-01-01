@@ -1,0 +1,25 @@
+# Wrangler configuration for PR Previews of the Spill Worker.
+# Used only by `npx wrangler preview` (and .github/workflows/preview.yml).
+# Do not use this file for `wrangler deploy`. It has no production routes.
+name = "cedwyn-spill"
+main = "worker/entry.js"
+compatibility_date = "2025-01-01"
+
+[durable_objects]
+bindings = [{ name = "SPILL", class_name = "SpillDB" }]
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["SpillDB"]
+
+[previews]
+# Each Preview gets its own Durable Object namespace and storage.
+# Add the DO binding here because worker/index.js reads env.SPILL.
+[[previews.durable_objects.bindings]]
+name = "SPILL"
+class_name = "SpillDB"
+
+# No preview vars, routes, cron triggers or production service bindings:
+# - no production route: a Preview must not receive apex traffic
+# - no CATALOGUE_API binding: a Preview must not call the production cedwyn-api Worker
+# - no SPILL_ADMIN_KEY: admin endpoints stay closed (403) on a Preview
