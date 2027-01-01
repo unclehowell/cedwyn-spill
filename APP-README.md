@@ -22,6 +22,12 @@ Address: https://bucklerfamily.estate/spill/ (the apex gateway proxies to the in
   watermark: last_spill_at, last_window_to), guestbook.
   Agent/editor intake is capped at 150 new items per UTC day; public memories are separately capped at two per day overall and one per submitting sender per day. The combined cap keeps database writes under about 200 rows a day.
 
+## Preview (before deploy)
+- PR #34 adds `wrangler.preview.toml` and the manual `preview-spill-pr` GitHub Actions workflow. Both run `npx wrangler preview --config wrangler.preview.toml --name pr-34`: the actual PR Worker as a Cloudflare Worker Preview under the same Worker, with its own Durable Object namespace and no production route.
+- The preview needs the GitHub Actions secrets `CLOUDFLARE_API_TOKEN` (Workers Scripts: Edit) and `CLOUDFLARE_ACCOUNT_ID`. Without them the workflow stops before any Cloudflare call. No secrets are stored in the repository.
+- The Preview has no `CATALOGUE_API` binding, so catalogue checks fail closed (`checks_complete: false`). It is for the page, protocol and stats/funnel check, not for production intake.
+- Never use a proxy Worker as a substitute for the actual Worker preview. Do not deploy production until the owner has seen the real Preview URL.
+
 ## Build and validation
 - Source of truth: this dedicated repository (`main`); the previous `unclehowell/cedwyn` branch is retained only as historical split provenance.
 - Generate the Worker fallback bundle after changing any page/protocol source: `python3 scripts/build_worker_assets.py`.

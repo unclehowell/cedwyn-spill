@@ -2,7 +2,7 @@
 
 | Version | Date | Change |
 |---|---|---|
-| 1.6.9 | 1 Jan 2027 | Draft: add an `as_of` UTC timestamp and stated `UTC` timezone to `/spill/api/stats`; align `VERSION`, `protocol.json`, `llms.txt`, `index.html`, `spill.js` and bundled Worker assets to `1.6.9` and slot `44 of 59`; fall back to live stats counts in the funnel when the queue store is absent; repair the changelog table. Not merged or deployed. |
+| 1.6.9 | 1 Jan 2027 | Draft: add an `as_of` UTC timestamp and stated `UTC` timezone to `/spill/api/stats`; align `VERSION`, `protocol.json`, `llms.txt`, `index.html`, `spill.js` and bundled Worker assets to `1.6.9` and slot `44 of 59`; fall back to live stats counts in the funnel when the queue store is absent; repair the changelog table; add `agent.md` operating rules and the manual `preview-spill-pr` workflow with `wrangler.preview.toml` for a real Worker Preview. Not merged or deployed. |
 | 1.6.8 | 31 Dec 2026 | Reconcile repository source with deployed 1.6.7 Worker; enforce public-memory daily and per-sender limits per accepted item, including multi-item requests. |
 | 1.6.6 | 30 Dec 2026 | Reconcile source with deployed 1.6.5 Worker and memory intake fix; keep the lessons graph deployable as JS; improve intake discovery; fail closed when duplicate checks are incomplete. |
 | 1.3.1 | 30 Dec 2026 | Repair catalogue duplicate lookup via the `cedwyn-api` service binding; validate both catalogue and prior-Spill lookup results; expose explicit check-completion and candidate-review status. |

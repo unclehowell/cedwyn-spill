@@ -1,0 +1,86 @@
+name: preview-spill-pr
+
+# Manual only. Runs the actual PR Worker as a Cloudflare Worker Preview
+# (npx wrangler preview). It never deploys to production and has no routes.
+on:
+  workflow_dispatch:
+    inputs:
+      preview_name:
+        description: "Preview name (keep pr-34 for the pending PR 34)"
+        required: true
+        default: "pr-34"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: preview-spill-${{ inputs.preview_name }}
+  cancel-in-progress: false
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Guard the pending PR branch
+        if: github.ref != 'refs/heads/freebuff/spill-audit-2026-12-31'
+        run: |
+          echo "::error::This preview workflow belongs to PR #34 on freebuff/spill-audit-2026-12-31. Run it from that branch only."
+          exit 1
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Check preview credentials
+        id: creds
+        env:
+          CF_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          missing=0
+          if [ -z "$CF_API_TOKEN" ]; then
+            echo "::error::Blocker: GitHub Actions secret CLOUDFLARE_API_TOKEN is not set. Add a Cloudflare token with Workers Scripts: Edit (account Workers Scripts: Edit)."
+            missing=1
+          fi
+          if [ -z "$CF_ACCOUNT_ID" ]; then
+            echo "::error::Blocker: GitHub Actions secret CLOUDFLARE_ACCOUNT_ID is not set. Add the Cloudflare account id."
+            missing=1
+          fi
+          if [ "$missing" -ne 0 ]; then
+            echo "No secrets were stored in the repository; no Cloudflare call was made."
+            exit 1
+          fi
+
+      - name: Create Worker Preview for PR 34
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PREVIEW_NAME: ${{ inputs.preview_name }}
+        run: |
+          set -o pipefail
+          npx --yes wrangler@4.177.0 preview \
+            --config wrangler.preview.toml \
+            --name "$PREVIEW_NAME" \
+            --message "PR #34 ${{ github.sha }}" \
+            --json | tee preview-output.txt
+          {
+            echo "## Spill PR 34 Worker Preview"
+            echo ""
+            echo "Preview name: \`$PREVIEW_NAME\`"
+            echo "Commit: \`${{ github.sha }}\`"
+            echo ""
+            echo '```json'
+            cat preview-output.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload preview output
+        uses: actions/upload-artifact@v4
+        with:
+          name: spill-pr-34-preview-output
+          path: preview-output.txt
+          if-no-files-found: error
